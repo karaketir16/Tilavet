@@ -1,6 +1,7 @@
 import runtimeModule from "onnxruntime-web/ort-wasm-simd-threaded.jsep.mjs?url";
 import runtimeBinary from "onnxruntime-web/ort-wasm-simd-threaded.jsep.wasm?url";
 import { createTilawa, prepareMicrophone } from "@tilawa/core/web";
+import { indexOmissions, lockedWord, passage } from "./tracking";
 
 function microphoneMessage(error) {
   if (error?.reason === "insecure-context") {
@@ -13,11 +14,12 @@ function microphoneMessage(error) {
 }
 
 export async function start({
-  signal,
+  signal = new AbortController().signal,
   surah,
   ayah,
   onProgress,
   onUpdate,
+  onEvent,
   onError,
 }) {
   let prepared;
@@ -46,14 +48,24 @@ export async function start({
     // Safari needs the audio context to be opened during the button gesture.
     prepared = prepareMicrophone();
     onProgress?.("Mikrofon izni bekleniyor…");
-    signal.addEventListener("abort", () => prepared.release(), { once: true });
-    await prepared.stream;
+    signal.throwIfAborted();
+    const cancelled = new Promise((_, reject) => {
+      signal.addEventListener("abort", () => {
+        prepared.release();
+        reject(signal.reason);
+      }, { once: true });
+    });
+    await Promise.race([prepared.stream, cancelled]);
     signal.throwIfAborted();
 
     stage = "model";
     onProgress?.("Tilavet modeli yükleniyor…");
+    const { default: reference } = await import("@tilawa/core/assets/ref-v6-45.json");
+    const locations = indexOmissions(reference);
+    signal.throwIfAborted();
     tilawa = await createTilawa({
       signal,
+      reference,
       telemetry: false,
       wasmPaths: {
         mjs: new URL(runtimeModule, location.href).href,
@@ -68,15 +80,19 @@ export async function start({
 
     signal.throwIfAborted();
     stage = "passage";
-    const session = tilawa.startMemorization({
-      from: { surah, ayah },
-      to: { surah: 114, ayah: 6 },
-    });
+    const session = tilawa.startMemorization(passage(reference, surah, ayah));
+    let started = false;
     unsubscribe = session.subscribe((event) => {
-      if (event.type === "position" && event.observed[0]) {
-        position = event.observed[0].word;
-      } else if (event.type === "checker" && event.state === "confirmed") {
-        confirmed.add(event.id);
+      if (event.type === "position") {
+        position = lockedWord(event);
+        if (position?.surah === surah) started = true;
+        if (!started) return;
+        onEvent?.(event);
+      } else if (event.type === "checker") {
+        if (!started && event.location.surah !== surah) return;
+        onEvent?.({ ...event, locations: locations(event) });
+        if (event.state === "confirmed") confirmed.add(event.id);
+        else if (event.state !== "suspected") confirmed.delete(event.id);
       } else {
         return;
       }

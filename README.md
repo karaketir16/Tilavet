@@ -6,13 +6,15 @@ Tilavet, Türkçe arayüzlü, kâr amacı gütmeyen bağımsız bir Kur’an oku
 
 114 sure arasında arama yapın, bir ayet seçin ve **Takibi başlat** düğmesine dokunun. Kelime konumu ve olası ezber hatası sayısı cihazda hesaplanır. Tahminler hatalı olabilir. Ezber modunda ayetlere dokunarak metni açıp kapatabilirsiniz.
 
-Mikrofon HTTPS veya localhost gerektirir. İlk kullanımda Tilawa sunucularından model ve referans indirilir. Ses tarayıcıda işlenir, SDK telemetrisi kapalıdır. Son ayet, yer imleri ve görünüm tercihleri bu tarayıcıda tutulur.
+Yeşil alt çizgi motorun takip ettiği kelimeleri, sarı çerçeve güncel kelimeyi gösterir. Kırmızı çift çizgi olası hata, turuncu kesik çizgi olası atlama anlamına gelir. Motor atlamayı yeniden değerlendirirse geçici işaret kalkabilir. Takibi durdurduktan sonra **Oturum özeti** ile uyarı gelen ayete dönebilirsiniz. Yeni takip önceki işaretleri temizler.
+
+Mikrofon HTTPS veya localhost gerektirir. İlk kullanımda Tilawa sunucularından model indirilir. Referans uygulamayla birlikte sunulur. Ses tarayıcıda işlenir, SDK telemetrisi kapalıdır. Son ayet, yer imleri ve görünüm tercihleri bu tarayıcıda tutulur.
 
 ## Geliştirme
 
 Node.js 24+, npm. `npm ci`, ardından `npm run dev`. Yerel adresin sonuna `/Tilavet/` ekleyin. `npm run build` ile statik çıktı dist klasörüne yazılır.
 
-Üretim derlemesi için `npm run preview -- --port 4271` ve ayrı terminalde Chrome kuruluysa `node check.mjs http://localhost:4271/Tilavet/ --mic`. Test sentetik mikrofon kullanır. Gerçek kıraat doğruluğunu ölçmez.
+Üretim derlemesi için `npm run preview -- --port 4271` ve ayrı terminalde Chrome kuruluysa `node check.mjs http://localhost:4271/Tilavet/ --mic`. Test varsayılan olarak sentetik mikrofon kullanır. `npm test` takip olaylarını denetler. [Gerçek kayıtlarla ölçümler ve test komutları](TESTLER.md).
 
 ## Kaynaklar ve lisanslar
 

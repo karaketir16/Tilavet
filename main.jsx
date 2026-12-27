@@ -23,6 +23,7 @@ import "@fontsource/amiri/arabic-400.css";
 import "@fontsource/eb-garamond/latin-500.css";
 import "@fontsource/eb-garamond/latin-ext-500.css";
 import { start } from "./engine";
+import { emptyTracking, lockedWord, summarize, trackEvent, wordKey } from "./tracking";
 import names from "./names";
 import "./style.css";
 
@@ -45,6 +46,12 @@ const normalize = (text) =>
     .replace(/\p{M}/gu, "")
     .replaceAll("ı", "i");
 const digits = new Intl.NumberFormat("ar-EG");
+const labels = {
+  spoken: "Güncel kelime",
+  tracked: "Takip edildi",
+  incorrect: "Olası hata",
+  skipped: "Olası atlama",
+};
 function Icon({ label, children, ...props }) {
   return (
     <button className="icon" title={label} aria-label={label} {...props}>
@@ -63,7 +70,10 @@ function App({ chapters }) {
   const [stars, setStars] = useState(() => saved("stars", []));
   const [state, setState] = useState("idle");
   const [status, setStatus] = useState("");
-  const [position, setPosition] = useState(null);
+  const [tracking, setTracking] = useState(emptyTracking);
+  const [finished, setFinished] = useState(false);
+  const position = state === "active" ? tracking.current : null;
+  const { marks, verses: issueVerses, mistakes, tracked } = summarize(tracking, state === "active");
   const session = useRef(null);
   const pending = useRef(null);
   const dialog = useRef(null);
@@ -82,13 +92,19 @@ function App({ chapters }) {
   }, [panel]);
   useEffect(() => {
     if (position)
-      document.querySelector(".spoken")?.scrollIntoView({ block: "nearest" });
+      document.querySelector(".verse [aria-current]")?.scrollIntoView({ block: "nearest" });
   }, [position]);
   function go(surah, ayah = 1) {
+    if (panel === "Oturum özeti") {
+      requestAnimationFrame(() => {
+        const target = document.getElementById("v" + ayah);
+        target?.focus({ preventScroll: true });
+        target?.scrollIntoView({ block: "center" });
+      });
+    }
     setPlace([surah, ayah]);
     setPanel("");
     setFilter("");
-    setPosition(null);
     setStatus("");
     setRevealed([]);
   }
@@ -107,7 +123,7 @@ function App({ chapters }) {
       setState("closing");
       try {
         await session.current.stop();
-        setStatus("Takip sona erdi.");
+        setFinished(true);
       } catch {
         setStatus("Takip kapatılamadı. Sayfayı yenileyin.");
       }
@@ -115,7 +131,9 @@ function App({ chapters }) {
       setState("idle");
       return;
     }
-    setPosition(null);
+    setTracking(emptyTracking());
+    setFinished(false);
+    setRevealed([]);
     setState("loading");
     try {
       pending.current = new AbortController();
@@ -125,9 +143,12 @@ function App({ chapters }) {
         ayah: a,
         onProgress: setStatus,
         onError: setStatus,
-        onUpdate: (p) => {
-          setPosition(p);
-          setPlace([p.surah, p.ayah]);
+        onEvent: (event) => {
+          setTracking((previous) => trackEvent(previous, event));
+          const word = lockedWord(event);
+          if (word) {
+            setPlace([word.surah, word.ayah]);
+          }
         },
       });
       setState("active");
@@ -281,7 +302,15 @@ function App({ chapters }) {
           >
             {verses.map((words, i) => {
               const num = i + 1;
-              const covered = hidden && !revealed.includes(num);
+              const verseKey = s + ":" + num;
+              const covered = hidden && !revealed.includes(verseKey);
+              const descriptions = [];
+              if (!covered && marks.size) {
+                words.forEach((_, j) => {
+                  const mark = marks.get(verseKey + ":" + (j + 1));
+                  if (mark) descriptions.push((j + 1) + ". kelime, " + labels[mark]);
+                });
+              }
               return (
                 <span
                   key={num}
@@ -289,6 +318,7 @@ function App({ chapters }) {
                   role="button"
                   tabIndex={0}
                   aria-label={covered ? "Ayet " + num : undefined}
+                  aria-description={descriptions.join(". ") || undefined}
                   className={
                     "verse " +
                     (num === a ? "chosen " : "") +
@@ -304,34 +334,47 @@ function App({ chapters }) {
                     if (hidden)
                       setRevealed(
                         covered
-                          ? [...revealed, num]
-                          : revealed.filter((n) => n !== num),
+                          ? [...revealed, verseKey]
+                          : revealed.filter((v) => v !== verseKey),
                       );
                     if (!busy) {
                       setPlace([s, num]);
-                      setPosition(null);
                     }
                   }}
                 >
-                  {words.map((w, j) => (
-                    <React.Fragment key={j}>
-                      <span
-                        className={
-                          num === position?.ayah && j + 1 === position.word
-                            ? "spoken"
-                            : ""
-                        }
-                      >
-                        {w}
-                      </span>{" "}
-                    </React.Fragment>
-                  ))}
+                  {words.map((w, j) => {
+                    const key = wordKey({ surah: s, ayah: num, word: j + 1 });
+                    const current = position && key === wordKey(position);
+                    const ordinaryMark = current ? "spoken" : tracking.read.has(key) ? "tracked" : "";
+                    const mark = covered ? "" : marks.get(key) ?? ordinaryMark;
+                    const label = labels[mark];
+                    return (
+                      <React.Fragment key={j}>
+                        <span
+                          className={mark}
+                          aria-hidden={covered || undefined}
+                          aria-current={current && !covered ? "true" : undefined}
+                          aria-description={label}
+                          title={label}
+                        >
+                          {w}
+                        </span>{" "}
+                      </React.Fragment>
+                    );
+                  })}
                   <b>{digits.format(num)}</b>{" "}
                 </span>
               );
             })}
           </div>
         </article>
+        {(busy || finished) && (
+          <div className="legend">
+            {Object.entries(labels).map(([mark, label]) => (
+              <span key={mark} className={mark}>{label}</span>
+            ))}
+          </div>
+        )}
         <footer>
           Okuma motoru <a href="https://tilawa.dev/">Tilawa</a> · Kur’an metni{" "}
           <a href="https://tanzil.net/">Tanzil Project</a> ·{" "}
@@ -347,10 +390,16 @@ function App({ chapters }) {
             <strong>
               {names[s - 1]} · {a}. ayet
             </strong>
-            <small role="status">
-              {status || "Sesiniz cihazınızda işlenir."}
-              {position ? " · " + position.mistakes + " olası hata" : ""}
-            </small>
+            {finished ? (
+              <button className="review" onClick={() => setPanel("Oturum özeti")}>
+                Oturum özeti · {mistakes} olası hata
+              </button>
+            ) : (
+              <small role="status">
+                {status || "Sesiniz cihazınızda işlenir."}
+                {state === "active" && mistakes > 0 && " · " + mistakes + " olası hata"}
+              </small>
+            )}
           </div>
         </div>
         <button
@@ -382,6 +431,20 @@ function App({ chapters }) {
               <X />
             </Icon>
           </div>
+          {panel === "Oturum özeti" && (
+            <>
+              <p>
+                {tracked} farklı kelime takip edildi. {mistakes} olası hata.
+                {" "}Yeşil çizgi motorun takip ettiği kelimeleri gösterir.
+              </p>
+              {[...issueVerses.entries()].map(([key, { surah, ayah }]) => (
+                <button className="item" key={key} onClick={() => go(surah, ayah)}>
+                  {names[surah - 1]} · {ayah}. ayete dön
+                  <ChevronRight />
+                </button>
+              ))}
+            </>
+          )}
           {panel === "Sure seç" && (
             <>
               <label className="search">

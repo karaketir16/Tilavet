@@ -269,12 +269,38 @@ h1 {
   margin: 0 0.44em;
   transform: translateY(-0.18em);
 }
+.legend {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+  margin-top: 18px;
+  font-size: 14px;
+  text-underline-offset: 4px;
+}
+.legend span { padding: 2px 6px; }
+.review {
+  display: block;
+  margin-top: 4px;
+  font-size: 0.92em;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.verse > span { scroll-margin-block: 100px 150px; }
 .spoken {
   background: #ffe29b;
   color: #163730;
   border-radius: 6px;
+  outline: 1px solid #a57521;
 }
-.covered > span:not(.spoken) {
+.tracked { color: #147044; text-decoration: underline; }
+.incorrect { color: #b12236; text-decoration: underline double; }
+.skipped { color: #a34a08; text-decoration: underline dashed; }
+.dark .tracked { color: #8cdda9; }
+.dark .incorrect { color: #ff9aa7; }
+.dark .skipped { color: #ffbc82; }
+.covered > span {
   color: transparent;
   background: var(--tint);
   border-radius: 8px;

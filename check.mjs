@@ -1,21 +1,27 @@
 import { chromium } from "playwright-core";
 import assert from "node:assert/strict";
+import { resolve } from "node:path";
+const wav = process.env.TILAVET_MIC_WAV;
 const browser = await chromium.launch({
   channel: "chrome",
   args: [
     "--use-fake-device-for-media-stream",
     "--use-fake-ui-for-media-stream",
+    ...(wav ? [`--use-file-for-fake-audio-capture=${resolve(wav)}%noloop`] : []),
   ],
 });
 try {
   const page = await browser.newPage();
   page.setDefaultTimeout(9000);
-  page.on("pageerror", (e) => console.log(e.message));
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
   page.on("requestfailed", (r) =>
     console.log(r.url().slice(0, 95), r.failure()),
   );
-  page.on("console", (m) => {
-    if (m.type() === "error") console.log(m.text().slice(0, 160));
+  page.on("response", (response) => {
+    if (response.status() >= 400 && !response.url().endsWith("/favicon.ico")) {
+      errors.push(response.status() + " " + response.url());
+    }
   });
   await page.goto(process.argv[2] || "http://localhost:4271/Tilavet/");
   await page.waitForSelector("#v7");
@@ -46,6 +52,10 @@ try {
   });
   console.log("Arayüz geçti");
   if (process.argv.includes("--mic")) {
+    await page.locator("select").selectOption("1");
+    await page.locator(".listen").click();
+    await page.getByRole("button", { name: "İptal" }).click();
+    await page.getByText("Takip iptal edildi.").waitFor();
     await page.locator(".listen").click();
     await page.waitForFunction(
       () =>
@@ -57,8 +67,37 @@ try {
     );
     console.log(await page.locator("[role=status]").innerText());
     assert.equal(await page.locator(".listen").innerText(), "Durdur");
+    if (wav) {
+      await page.waitForSelector(".verse .spoken", { timeout: 40000 });
+      await page.waitForSelector(".verse .tracked", { timeout: 15000 });
+      await page.getByText("Ezber", { exact: true }).click();
+      assert.equal(await page.locator(".verse [aria-current], .verse .tracked").count(), 0);
+      await page.getByText("Oku", { exact: true }).click();
+      if (process.argv.includes("--skip")) {
+        await page.waitForFunction(
+          () => document.querySelectorAll("#v4 .skipped").length === 3 &&
+            document.querySelector("[role=status]")?.textContent.includes("1 olası hata"),
+          null,
+          { timeout: 60000 },
+        );
+      }
+    }
     await page.locator(".listen").click();
+    await page.getByRole("button", { name: "Takibi başlat" }).waitFor();
+    await page.locator(".review").click();
+    await page.getByRole("heading", { name: "Oturum özeti" }).waitFor();
+    if (process.argv.includes("--skip")) {
+      await page.getByText("4. ayete dön", { exact: false }).click();
+      assert.equal(await page.locator("select").inputValue(), "4");
+      assert.equal(await page.locator("#v4 .skipped").count(), 3);
+      await page.locator(".listen").click();
+      assert.equal(await page.locator(".verse .tracked, .verse .skipped").count(), 0);
+      await page.locator(".listen").click();
+      await page.getByRole("button", { name: "Takibi başlat" }).waitFor();
+    }
+    console.log("Mikrofon ve oturum özeti geçti");
   }
+  assert.deepEqual(errors, []);
 } finally {
   await browser.close();
 }

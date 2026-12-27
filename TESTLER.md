@@ -1,0 +1,68 @@
+# Tilavet takip testleri
+
+27 Aralık 2026 · Windows, Node.js 26.15.1, Tilawa 3.0.0, ONNX Runtime Node 1.31.1, FFmpeg 9.1.
+
+## Kıraat kayıtları
+
+İki özgün Fâtiha kaydının sahipleri çalışmalarını [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) ile paylaşmıştır. Test kayıtlarını yerel bir klasörde tutun. Test betiği kaynak sürümlerini SHA-256 ile doğrular. Sesler uygulamaya dahil edilmez.
+
+- Aaqib Azeez (Atcovi), 4 Eylül 2026, Hafs murattal. [Kaynak ve lisans](https://commons.wikimedia.org/wiki/File:Chapter_1,_Al-Fatiha_(Murattal)_-_Recitation_of_the_Holy_Qur%27an.mp3) · [MP3](https://upload.wikimedia.org/wikipedia/commons/5/5f/Chapter_1%2C_Al-Fatiha_%28Murattal%29_-_Recitation_of_the_Holy_Qur%27an.mp3)
+- Ibrahimmusa4, 8 Kasım 2024. [Kaynak ve lisans](https://commons.wikimedia.org/wiki/File:AlF%C4%81tihatulKit%C4%81b.ogg) · [Ogg](https://upload.wikimedia.org/wikipedia/commons/6/6d/AlF%C4%81tihatulKit%C4%81b.ogg)
+
+## Tekrarlama
+
+Node.js 24 veya üzeri ve FFmpeg ile çalıştırın. İki özgün dosyanın yollarını sırasıyla verin. Motor ilk çalıştırmada model dosyalarını indirir. Ses cihazda işlenir, telemetri kapalıdır.
+
+```sh
+npm ci
+npm run test:audio -- --suite azeez.mp3 ibrahimmusa4.ogg
+```
+
+Tek bir yerel WAV dosyası için aşağıdaki komuttaki son iki sayı başlangıç suresi ve ayetidir. Varsayılan başlangıç Fâtiha 1’dir.
+
+```sh
+npm run test:audio -- kayit.wav 1 1
+```
+
+Betik ses verisini 100 ms parçalarla doğrudan `session.pushAudio` üzerinden iletir ve her oturumu `session.end()` ile tamamlar. Uygulama ve test aynı başlangıç ayetini ve ilgili surenin sonunu kullanır. Motor okumayı sure sınırından sonra da izleyebilir. Tarayıcı ilk konum için seçilen sureyi bekler.
+
+## Gerçek ses ölçümleri
+
+İki bağımsız kayıt ve ilk kayıttan elde edilen dört düzenleme kullanıldı. Denemeler aynı motor örneğinde ayrı oturumlarda yapıldı.
+
+| Deneme | Ses süresi | Takip edilen konum | Fâtiha’da ilk kilit | Kesinleşen uyarı |
+| --- | ---: | ---: | ---: | --- |
+| Azeez | 58,78 sn | 29/29 | 8,5 sn | 0 |
+| Ibrahimmusa4 | 92,71 sn | 27/29 | 13,6 sn | 0 |
+| 1,2 kat hız | 48,98 sn | 29/29 | 7,6 sn | 0 |
+| 4. ayet iki kez | 63,58 sn | 29/29 | 8,5 sn | 0 |
+| 5. ayetin 2. kelimesi çıkarıldı | 57,97 sn | 27/28 | 8,5 sn | 1 kelime atlaması |
+| 4. ayet çıkarıldı | 53,98 sn | 26/26 | 8,5 sn | 1 bölüm atlaması |
+
+**Kelime takibi.** Pay, beklenen konumlardan en az bir kez motorun kilitlendiği benzersiz kelimelerdir. Payda, çıkarılan kelimeler düşüldükten sonra kalan konum sayısıdır. Tekrar aynı konumu ikinci kez saydırmaz. Bekletilen ve belirsiz adaylar sayılmaz. Bu ölçüm telaffuz doğruluğunu veya her kelimenin doğru anda gösterildiğini belirlemez. İkinci kaydın istiâze bölümünde motor 4,7. saniyeden itibaren Nahl 98 ve 99’a iki kez yöneldi. Uygulama bu ilk sure dışı konumları göstermiyor.
+
+**Uyarılar.** Dört atlamasız denemede sıfır kesinleşmiş uyarı görüldü. İki yapay kesintinin ikisi de doğru yerde algılandı. Kaynaklarda bağımsız uzman hata etiketleri bulunmuyor. Küçük örneklemden genel doğruluk oranı çıkarılamaz.
+
+**Gecikme.** İlk kilit dosya başlangıcından ilk Fâtiha konumuna kadar motora verilen ses süresidir ve girişteki sessizliği ve istiâzeyi içerir. Kesinti konumundan kesinleşen uyarıya kadar geçen ses süresi tek kelimede 13,48 sn (31,22 → 44,70), ayette 9,90 sn (24,50 → 34,40) oldu. Ölçümün çözünürlüğü 100 ms’dir. Betik ayrıca model yüklemesi hariç işlem süresini milisaniye olarak yazar. Mikrofon ve ekran gecikmesi bu ölçümlerin dışındadır.
+
+**Düzenlemeler.** FFmpeg ile 16 kHz mono WAV’a dönüştürülür. Hız denemesinde `atempo=1.2` kullanılır. 24,50–29,30 sn arası bölüm bir denemede tekrarlanır, diğerinde çıkarılır. Kelime denemesinde 31,22–32,03 sn arası çıkarılır. Düzenlenen sesler geçici klasörde üretilir ve test sonunda temizlenir.
+
+## Sentetik olaylar ve tarayıcı
+
+`npm test` belirsiz konum, geri çekme, tekrar, sure değişimi, geçici atlama, düzeltme, çakışan işaretler ve oturum sıfırlamayı örnek olaylarla sınar.
+
+`npm run build` ve `npm run preview -- --port 4271` sonrasında ayrı terminalde Chrome ile çalıştırın.
+
+```sh
+node check.mjs http://localhost:4271/Tilavet/ --mic
+```
+
+375 ve 1280 piksel genişlikte taşma, ezber, gezinme, yer imi, mikrofon açma, iptal, durdurma ve özet denetlenir. Chrome’un sanal mikrofonuna ayet kesintili gerçek ses vermek için PowerShell örneği aşağıdadır.
+
+```powershell
+ffmpeg -i azeez.mp3 -filter_complex "aresample=16000,aformat=channel_layouts=mono,asplit=2[a][b];[a]atrim=end=24.5[l];[b]atrim=start=29.3,asetpts=PTS-STARTPTS[r];[l][r]concat=n=2:v=0:a=1" atlama.wav
+$env:TILAVET_MIC_WAV = "atlama.wav"
+node check.mjs http://localhost:4271/Tilavet/ --mic --skip
+```
+
+Bu deneme takip işaretlerini, ezber sırasında gizlemeyi, üç kelimenin atlama olarak işaretlenmesini, özetten ayete dönüşü ve yeni oturumda temizliği denetler. Fiziksel mikrofon ve telefon donanımının etkileri ayrıca ölçülmelidir.

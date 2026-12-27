@@ -11,12 +11,15 @@
     "vite": "^8.4.6"
   },
   "devDependencies": {
+    "onnxruntime-node": "^1.31.1",
     "playwright-core": "^1.66.1"
   },
   "name": "tilavet",
   "type": "module",
   "license": "MIT",
   "scripts": {
+    "test": "node check-tracking.mjs",
+    "test:audio": "node check-audio.mjs",
     "build": "vite build",
     "dev": "vite",
     "preview": "vite preview"

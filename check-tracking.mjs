@@ -1,0 +1,56 @@
+import assert from "node:assert/strict";
+import { emptyTracking, indexOmissions, summarize, trackEvent } from "./tracking.js";
+
+const [a, b, c, d, e] = [[1, 1, 1], [1, 1, 2], [1, 1, 3], [1, 2, 1], [2, 1, 1]]
+  .map(([surah, ayah, word]) => ({ surah, ayah, word }));
+let state = emptyTracking();
+const send = (event) => { state = trackEvent(state, event); };
+const position = (start, end, extras = {}) => send({
+  type: "position", state: "locked", observed: [{ word: end, span: { start, end } }], ...extras,
+});
+position(a, b, { state: "ambiguous" });
+assert.equal(state.read.size, 0);
+position(a, a);
+position(a, b);
+position(a, d);
+position(d, e);
+assert.deepEqual([...state.read], ["1:1:1", "1:1:2", "1:2:1", "2:1:1"]);
+position(d, e, { withdrawn: [b] });
+assert.equal(state.read.has("1:1:2"), false);
+position(a, b);
+assert.equal(state.read.has("1:1:2"), true);
+position(c, c, { hold: "start" });
+position(c, c, { spanHold: true });
+position(c, c, { state: "lost" });
+assert.equal(state.current, null);
+assert.equal(state.read.has("1:1:3"), false);
+const skip = { type: "checker", id: "skip", errorClass: "omitted_word", location: c };
+send({ ...skip, state: "suspected" });
+assert.equal(state.issues.size, 0);
+send({ ...skip, state: "suspected", due: true });
+assert.equal(state.issues.size, 1);
+assert.equal(summarize(state, true).marks.get("1:1:3"), "skipped");
+assert.equal(summarize(state, false).marks.size, 0);
+send({ ...skip, state: "resolved" });
+assert.equal(state.issues.size, 0);
+send({ ...skip, state: "suspected", due: true });
+send({ ...skip, state: "uncertain" });
+assert.equal(state.issues.size, 0);
+const locations = indexOmissions({
+  packedAyahs: [[1, 1, [0, 1, 2]], [1, 2, [3]], [2, 1, [4]]],
+  dict: ["a", "b", "c", "d", "e"].map(p => ["", p]),
+});
+const passage = { ...skip, errorClass: "skipped_passage", expected: "cde" };
+assert.deepEqual(locations(passage), [c, d, e]);
+assert.deepEqual(locations({ ...passage, expected: "cx" }), [c]);
+send({ ...passage, state: "confirmed", locations: locations(passage) });
+send({ ...passage, state: "confirmed", locations: locations(passage) });
+assert.equal(summarize(state, false).mistakes, 1);
+assert.equal(summarize(state, false).verses.size, 3);
+assert.equal(summarize(state, false).tracked, 2);
+send({ ...skip, id: "wrong", state: "confirmed", errorClass: "wrong_word" });
+assert.equal(summarize(state, false).marks.get("1:1:3"), "incorrect");
+assert.equal(summarize(state, false).marks.get("2:1:1"), "skipped");
+assert.equal(emptyTracking().read.size, 0);
+assert.equal(emptyTracking().issues.size, 0);
+console.log("Sentetik takip olayları geçti.");
