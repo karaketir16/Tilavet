@@ -184,6 +184,23 @@ select {
   border-bottom: 1px solid var(--edge);
 }
 .type svg { width: 12px; }
+.script-choice {
+  display: flex;
+  margin-top: 16px;
+  border-radius: 12px;
+  background: var(--bg);
+  padding: 4px;
+}
+.script-choice button {
+  flex: 1;
+  padding: 10px 4px;
+  border-radius: 9px;
+  font-size: 14px;
+}
+.script-choice button[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--paper);
+}
 .font-option, .review-verse { text-align: left; }
 .font-option[aria-pressed="true"] { background: var(--tint); }
 .font-option [lang="ar"] {

@@ -26,6 +26,7 @@ import "@fontsource/noto-naskh-arabic/arabic-400.css";
 import "@fontsource/eb-garamond/latin-500.css";
 import "@fontsource/eb-garamond/latin-ext-500.css";
 import { start } from "./engine";
+import { imlaChapters, wordNumber } from "./imla";
 import { emptyTracking, lockedWord, summarize, wordKey } from "./tracking";
 import names from "./names";
 import "./style.css";
@@ -72,6 +73,9 @@ function App({ chapters }) {
   const [autoReveal, setAutoReveal] = useState(() => saved("autoReveal", true));
   const [pronunciation, setPronunciation] = useState(() => saved("pronunciation", false));
   const [font, setFont] = useState(() => saved("font", fonts[0]));
+  const [basic, setBasic] = useState(() => saved("basic", false));
+  const [imla, setImla] = useState(null);
+  const [scriptError, setScriptError] = useState(false);
   const [revealed, setRevealed] = useState([]);
   const [dark, setDark] = useState(() => saved("dark", false));
   const [size, setSize] = useState(() => saved("size", 0));
@@ -87,15 +91,37 @@ function App({ chapters }) {
   const session = useRef(null);
   const pending = useRef(null);
   const dialog = useRef(null);
-  const verses = chapters[s - 1];
+  const displayed = basic && imla ? imla : chapters;
+  const verses = displayed[s - 1];
   const key = s + ":" + a;
   const marked = stars.includes(key);
   const busy = state !== "idle";
   useEffect(() => {
+    if (!basic || imla) return;
+    const controller = new AbortController();
+    fetch("./tanzil-simple-plain.txt", { signal: controller.signal })
+      .then((response) => {
+        if (!response.ok) throw Error("İmlâî metin yüklenemedi");
+        return response.text();
+      })
+      .then((source) => {
+        if (controller.signal.aborted) return;
+        setImla(imlaChapters(source, chapters));
+        remember("basic", true);
+      })
+      .catch(() => {
+        if (controller.signal.aborted) return;
+        setBasic(false);
+        remember("basic", false);
+        setScriptError(true);
+      });
+    return () => controller.abort();
+  }, [basic, imla, chapters]);
+  useEffect(() => {
     remember("place", [s, a]);
     if (a === 1) window.scrollTo(0, 0);
     else document.getElementById("v" + a)?.scrollIntoView({ block: "center" });
-  }, [s, a]);
+  }, [s, a, displayed]);
   useEffect(() => {
     if (panel) dialog.current.showModal();
     else dialog.current.close();
@@ -261,7 +287,7 @@ function App({ chapters }) {
           <button
             className="type"
             aria-label="Arapça yazı tipi"
-            title={font}
+            title={font + (basic ? " · Sade" : " · Osmanî")}
             onClick={() => setPanel("Arapça yazı tipi")}
           >
             Aa <ChevronDown />
@@ -339,6 +365,8 @@ function App({ chapters }) {
               Ayetin tamamını görmek için dokunun.
             </p>
           )}
+          {basic && !imla && <p className="hint" role="status">Sade metin yükleniyor…</p>}
+          {scriptError && <p className="hint" role="alert">Sade metin yüklenemedi. Osmanî metin gösteriliyor.</p>}
           <div
             className="verses"
             dir="rtl"
@@ -363,7 +391,7 @@ function App({ chapters }) {
                 if (!covered || progressive) {
                   if (issue) {
                     mark = issue;
-                    descriptions.push((j + 1) + ". kelime, " + (note ?? labels[issue]));
+                    descriptions.push(wordNumber(words, j + 1) + ". kelime, " + (note ?? labels[issue]));
                   } else if (current) mark = "spoken";
                   else if (read && !masked) mark = "tracked";
                 }
@@ -487,6 +515,24 @@ function App({ chapters }) {
           </div>
           {panel === "Arapça yazı tipi" && (
             <>
+              <div className="script-choice" role="group" aria-label="Metin stili">
+                <button aria-pressed={!basic} onClick={() => {
+                  setScriptError(false);
+                  setBasic(false);
+                  remember("basic", false);
+                }}>Osmanî</button>
+                <button aria-pressed={basic} onClick={() => {
+                  setScriptError(false);
+                  setBasic(true);
+                  if (imla) remember("basic", true);
+                }}>Sade (İmlâî)</button>
+              </div>
+              <p className="hint" role="status">
+                {scriptError ? "Sade metin yüklenemedi. Tekrar deneyin." :
+                  basic && !imla ? "Sade metin yükleniyor…" :
+                  basic ? "Harekeli imlâî yazım · Tanzil Simple Plain" :
+                  "Osmanî yazım · Tanzil Uthmani"}
+              </p>
               {fonts.map((name) => (
                 <button key={name} className="item font-option" aria-pressed={font === name}
                   onClick={() => {
@@ -498,7 +544,7 @@ function App({ chapters }) {
                   <span>
                     {name}
                     <span lang="ar" dir="rtl" style={{ fontFamily: name }}>
-                      {hidden ? "الخط العربي" : chapters[s - 1][a - 1].slice(0, 4).join(" ")}
+                      {hidden ? "الخط العربي" : verses[a - 1].slice(0, 4).join(" ")}
                     </span>
                   </span>
                   {font === name && <Check />}
@@ -520,7 +566,7 @@ function App({ chapters }) {
                   <span className="review-verse">
                     {names[surah - 1]} · {ayah}. ayete dön
                     {notes.map(({ word, note }, index) => (
-                      <small key={index}>{word}. kelime · {note}</small>
+                      <small key={index}>{wordNumber(displayed[surah - 1][ayah - 1], word)}. kelime · {note}</small>
                     ))}
                   </span>
                   <ChevronRight />
@@ -600,8 +646,9 @@ function App({ chapters }) {
                 <a href="https://github.com/yazinsai/tilawa">Tilawa v6</a> ·
                 MIT, yazinsai
                 <br />
-                <a href="https://tanzil.net/">Tanzil Project</a> · Kur’an metni
-                © 2007–2021, CC BY 3.0
+                <a href="https://tanzil.net/">Tanzil Project</a> · Osmanî metin
+                © 2007–2021 ve <a href="./tanzil-simple-plain.txt">Simple Plain 1.1</a>
+                {" "}© 2007–2026, CC BY 3.0
               </p>
               <a href="./notices.txt">Lisanslar ve atıflar</a> ·{" "}
               <a href="https://github.com/karaketir16/Tilavet">Kaynak kodu</a>

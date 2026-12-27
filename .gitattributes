@@ -1,0 +1,2 @@
+# Preserve the downloaded text and its copyright block verbatim.
+public/tanzil-simple-plain.txt -text whitespace=-blank-at-eol,-blank-at-eof
