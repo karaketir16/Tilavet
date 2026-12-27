@@ -36,6 +36,9 @@ try {
     console.log(width, await page.locator("article").boundingBox());
   }
   await page.getByText("Ezber", { exact: true }).click();
+  const autoReveal = page.getByLabel("Okudukça aç");
+  assert.ok(await autoReveal.isChecked());
+  assert.equal(await page.locator(".masked").count(), 29);
   await page.locator("#v2 b").click();
   assert.equal(await page.locator(".covered").count(), 6);
   await page.getByText("Oku", { exact: true }).click();
@@ -53,6 +56,7 @@ try {
   console.log("Arayüz geçti");
   if (process.argv.includes("--mic")) {
     await page.locator("select").selectOption("1");
+    await page.getByText("Ezber", { exact: true }).click();
     await page.locator(".listen").click();
     await page.getByRole("button", { name: "İptal" }).click();
     await page.getByText("Takip iptal edildi.").waitFor();
@@ -68,14 +72,22 @@ try {
     console.log(await page.locator("[role=status]").innerText());
     assert.equal(await page.locator(".listen").innerText(), "Durdur");
     if (wav) {
-      await page.waitForSelector(".verse .spoken", { timeout: 40000 });
+      await page.waitForSelector(".verse .masked.spoken", { timeout: 40000 });
       await page.waitForSelector(".verse .tracked", { timeout: 15000 });
-      await page.getByText("Ezber", { exact: true }).click();
-      assert.equal(await page.locator(".verse [aria-current], .verse .tracked").count(), 0);
-      await page.getByText("Oku", { exact: true }).click();
+      assert.equal(await page.locator(".tracked.masked").count(), 0);
+      assert.equal(await page.locator("#v7 .masked").count(), 9);
+      assert.equal(await page.locator("#v7").getAttribute("aria-label"), "Ayet 7");
+      await autoReveal.uncheck();
+      assert.equal(await page.locator(".masked").count(), 29);
+      await autoReveal.check();
+      await page.waitForSelector(".verse .tracked");
+      await page.locator("#v7 b").click();
+      assert.equal(await page.locator("#v7 .masked").count(), 0);
+      await page.locator("#v7 b").click();
+      assert.equal(await page.locator("#v7 .masked").count(), 9);
       if (process.argv.includes("--skip")) {
         await page.waitForFunction(
-          () => document.querySelectorAll("#v4 .skipped").length === 3 &&
+          () => document.querySelectorAll("#v4 .masked.skipped").length === 3 &&
             document.querySelector("[role=status]")?.textContent.includes("1 olası hata"),
           null,
           { timeout: 60000 },
@@ -90,8 +102,13 @@ try {
       await page.getByText("4. ayete dön", { exact: false }).click();
       assert.equal(await page.locator("select").inputValue(), "4");
       assert.equal(await page.locator("#v4 .skipped").count(), 3);
+      assert.equal(await page.locator("#v4").getAttribute("aria-label"), "Ayet 4");
+      await page.getByText("Oku", { exact: true }).click();
+      assert.equal(await page.locator("#v4 .skipped:not(.masked)").count(), 3);
+      await page.getByText("Ezber", { exact: true }).click();
       await page.locator(".listen").click();
       assert.equal(await page.locator(".verse .tracked, .verse .skipped").count(), 0);
+      assert.equal(await page.locator(".masked").count(), 29);
       await page.locator(".listen").click();
       await page.getByRole("button", { name: "Takibi başlat" }).waitFor();
     }

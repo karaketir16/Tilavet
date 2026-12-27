@@ -300,12 +300,35 @@ h1 {
 .dark .tracked { color: #8cdda9; }
 .dark .incorrect { color: #ff9aa7; }
 .dark .skipped { color: #ffbc82; }
-.covered > span {
-  color: transparent;
-  background: var(--tint);
+.memory-options {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 16px 16px 0;
+}
+.memory-options label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+.memory-options input {
+  width: 18px;
+  height: 18px;
+  accent-color: #126254;
+  cursor: pointer;
+}
+.memory-options .hint { margin: 0; }
+.masked {
   border-radius: 8px;
   user-select: none;
 }
+.masked > span { visibility: hidden; }
+.masked:not(.spoken) { background: var(--tint); }
+.masked.skipped { border-bottom: 2px dashed currentColor; }
+.masked.incorrect { border-bottom: 3px double currentColor; }
 .hint,
 footer {
   text-align: center;

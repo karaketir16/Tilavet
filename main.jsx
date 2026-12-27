@@ -64,6 +64,7 @@ function App({ chapters }) {
   const [panel, setPanel] = useState("");
   const [filter, setFilter] = useState("");
   const [hidden, setHidden] = useState(false);
+  const [autoReveal, setAutoReveal] = useState(() => saved("autoReveal", true));
   const [revealed, setRevealed] = useState([]);
   const [dark, setDark] = useState(() => saved("dark", false));
   const [size, setSize] = useState(() => saved("size", 0));
@@ -73,7 +74,9 @@ function App({ chapters }) {
   const [tracking, setTracking] = useState(emptyTracking);
   const [finished, setFinished] = useState(false);
   const position = state === "active" ? tracking.current : null;
-  const { marks, verses: issueVerses, mistakes, tracked } = summarize(tracking, state === "active");
+  const { marks, verses: issueVerses, mistakes, tracked, concealed } =
+    summarize(tracking, state === "active", finished);
+  const currentKey = position && wordKey(position);
   const session = useRef(null);
   const pending = useRef(null);
   const dialog = useRef(null);
@@ -92,7 +95,7 @@ function App({ chapters }) {
   }, [panel]);
   useEffect(() => {
     if (position)
-      document.querySelector(".verse [aria-current]")?.scrollIntoView({ block: "nearest" });
+      document.querySelector(".verse .spoken")?.scrollIntoView({ block: "nearest" });
   }, [position]);
   function go(surah, ayah = 1) {
     if (panel === "Oturum özeti") {
@@ -289,10 +292,23 @@ function App({ chapters }) {
             </Icon>
           </div>
           {hidden && (
-            <p className="hint">
-              Görmek istediğiniz ayete dokunun. Tekrar dokunarak
-              gizleyebilirsiniz.
-            </p>
+            <div className="memory-options">
+              <label>
+                <input
+                  type="checkbox"
+                  checked={autoReveal}
+                  onChange={(event) => {
+                    setAutoReveal(event.target.checked);
+                    remember("autoReveal", event.target.checked);
+                  }}
+                />
+                Okudukça aç
+              </label>
+              <p className="hint">
+                {autoReveal && "Takip ilerledikçe önceki kelime açılır. "}
+                Ayetin tamamını görmek için dokunun.
+              </p>
+            </div>
           )}
           <div
             className="verses"
@@ -304,20 +320,45 @@ function App({ chapters }) {
               const num = i + 1;
               const verseKey = s + ":" + num;
               const covered = hidden && !revealed.includes(verseKey);
+              const progressive = covered && autoReveal;
+              const visibleWords = [];
               const descriptions = [];
-              if (!covered && marks.size) {
-                words.forEach((_, j) => {
-                  const mark = marks.get(verseKey + ":" + (j + 1));
-                  if (mark) descriptions.push((j + 1) + ". kelime, " + labels[mark]);
-                });
-              }
+              const content = words.map((word, j) => {
+                const key = verseKey + ":" + (j + 1);
+                const current = key === currentKey;
+                const read = tracking.read.has(key);
+                const masked = covered && (!progressive || !read || concealed.has(key));
+                const issue = marks.get(key);
+                let mark = "";
+                if (!covered || progressive) {
+                  if (issue) {
+                    mark = issue;
+                    descriptions.push((j + 1) + ". kelime, " + labels[issue]);
+                  } else if (current) mark = "spoken";
+                  else if (read && !masked) mark = "tracked";
+                }
+                if (covered && !masked) visibleWords.push(word);
+                return (
+                  <React.Fragment key={j}>
+                    <span
+                      className={masked ? "masked " + mark : mark}
+                      aria-hidden={masked || undefined}
+                      aria-current={current && !masked ? "true" : undefined}
+                      aria-description={labels[mark]}
+                      title={labels[mark]}
+                    >
+                      {masked ? <span>{word}</span> : word}
+                    </span>{" "}
+                  </React.Fragment>
+                );
+              });
               return (
                 <span
                   key={num}
                   id={"v" + num}
                   role="button"
                   tabIndex={0}
-                  aria-label={covered ? "Ayet " + num : undefined}
+                  aria-label={covered ? ["Ayet", num, ...visibleWords].join(" ") : undefined}
                   aria-description={descriptions.join(". ") || undefined}
                   className={
                     "verse " +
@@ -342,26 +383,7 @@ function App({ chapters }) {
                     }
                   }}
                 >
-                  {words.map((w, j) => {
-                    const key = wordKey({ surah: s, ayah: num, word: j + 1 });
-                    const current = position && key === wordKey(position);
-                    const ordinaryMark = current ? "spoken" : tracking.read.has(key) ? "tracked" : "";
-                    const mark = covered ? "" : marks.get(key) ?? ordinaryMark;
-                    const label = labels[mark];
-                    return (
-                      <React.Fragment key={j}>
-                        <span
-                          className={mark}
-                          aria-hidden={covered || undefined}
-                          aria-current={current && !covered ? "true" : undefined}
-                          aria-description={label}
-                          title={label}
-                        >
-                          {w}
-                        </span>{" "}
-                      </React.Fragment>
-                    );
-                  })}
+                  {content}
                   <b>{digits.format(num)}</b>{" "}
                 </span>
               );
@@ -495,6 +517,11 @@ function App({ chapters }) {
                 Bir başlangıç ayeti seçin ve “Takibi başlat”a dokunun. Mikrofon
                 izniyle okuduğunuz kelime takip edilir. Olası hatalar tahmindir.
                 Sonucu bir hocayla doğrulayın.
+              </p>
+              <p>
+                Turuncu kesik çizgi, motorun bir kelimeyi veya bölümü atlamış
+                olabileceğinizi düşündüğü yeri gösterir. Geri dönüp okursanız
+                geçici işaret kalkabilir.
               </p>
               <p>
                 Ses tarayıcınızda işlenir. İlk kullanımda{" "}

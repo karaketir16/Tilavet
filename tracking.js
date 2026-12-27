@@ -42,13 +42,13 @@ export function indexOmissions(reference) {
 }
 
 export function emptyTracking() {
-  return { current: null, read: new Set(), issues: new Map() };
+  return { current: null, pendingKey: null, read: new Set(), issues: new Map() };
 }
 
 export function trackEvent(state, event) {
   if (event.type === "checker") {
     const issues = new Map(state.issues);
-    if (event.state === "confirmed" || (event.state === "suspected" && event.due && isSkip(event))) {
+    if (event.state === "confirmed" || event.state === "suspected") {
       issues.set(event.id, event);
     } else if (event.state === "resolved" || event.state === "uncertain") {
       issues.delete(event.id);
@@ -61,22 +61,38 @@ export function trackEvent(state, event) {
   const current = lockedWord(event);
   // A matched span can contain skipped or disputed words. Only mark observed heads.
   const read = new Set(state.read);
-  if (current) read.add(wordKey(current));
-  for (const word of event.withdrawn ?? []) read.delete(wordKey(word));
-  return { ...state, current, read };
+  let pendingKey = state.pendingKey;
+  if (current) {
+    const key = wordKey(current);
+    // A lock can point to the next expected word before the checker notices a gap.
+    if (key !== pendingKey) pendingKey = read.has(key) ? null : key;
+    read.add(key);
+  }
+  for (const word of event.withdrawn ?? []) {
+    const key = wordKey(word);
+    read.delete(key);
+    if (key === pendingKey) pendingKey = null;
+  }
+  return { ...state, current, pendingKey, read };
 }
 
-export function summarize(tracking, active) {
+export function summarize(tracking, active, finished = false) {
   const marks = new Map();
   const verses = new Map();
+  const concealed = new Set();
+  if (tracking.pendingKey && !(finished && tracking.current)) {
+    concealed.add(tracking.pendingKey);
+  }
   let mistakes = 0;
   for (const issue of tracking.issues.values()) {
     const confirmed = issue.state === "confirmed";
-    if (!confirmed && !active) continue;
+    const due = active && issue.due && isSkip(issue);
     if (confirmed) mistakes++;
     const mark = isSkip(issue) ? "skipped" : "incorrect";
     for (const location of issue.locations ?? [issue.location]) {
       const key = wordKey(location);
+      concealed.add(key);
+      if (!confirmed && !due) continue;
       if (mark === "incorrect" || !marks.has(key)) marks.set(key, mark);
       if (confirmed) {
         const { surah, ayah } = location;
@@ -88,5 +104,5 @@ export function summarize(tracking, active) {
   for (const [key, mark] of marks) {
     if (mark === "skipped" && tracking.read.has(key)) tracked--;
   }
-  return { marks, verses, mistakes, tracked };
+  return { marks, verses, mistakes, tracked, concealed };
 }

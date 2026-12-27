@@ -65,4 +65,4 @@ $env:TILAVET_MIC_WAV = "atlama.wav"
 node check.mjs http://localhost:4271/Tilavet/ --mic --skip
 ```
 
-Bu deneme takip işaretlerini, ezber sırasında gizlemeyi, üç kelimenin atlama olarak işaretlenmesini, özetten ayete dönüşü ve yeni oturumda temizliği denetler. Fiziksel mikrofon ve telefon donanımının etkileri ayrıca ölçülmelidir.
+Bu deneme Ezber modunda başlar. Güncel kelimenin kapalı kalmasını, takip edilen önceki kelimelerin açılmasını, otomatik açmayı kapatıp açmayı ve dokunarak ipucu almayı denetler. Atlanan üç kelimenin gizli kalmasını, özetten ayete dönüşü, Oku modunda işaretlerin görünmesini ve yeni oturumda temizliği de sınar. Fiziksel mikrofon ve telefon donanımının etkileri ayrıca ölçülmelidir.

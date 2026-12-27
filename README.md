@@ -4,7 +4,9 @@
 
 Tilavet, Türkçe arayüzlü, kâr amacı gütmeyen bağımsız bir Kur’an okuma ve ezber uygulamasıdır. [Tilawa](https://tilawa.dev/) projesinden ilham alır ve [@tilawa/core](https://github.com/yazinsai/tilawa) kullanır.
 
-114 sure arasında arama yapın, bir ayet seçin ve **Takibi başlat** düğmesine dokunun. Kelime konumu ve olası ezber hatası sayısı cihazda hesaplanır. Tahminler hatalı olabilir. Ezber modunda ayetlere dokunarak metni açıp kapatabilirsiniz.
+114 sure arasında arama yapın, bir ayet seçin ve **Takibi başlat** düğmesine dokunun. Kelime konumu ve olası ezber hatası sayısı cihazda hesaplanır. Tahminler hatalı olabilir.
+
+**Ezber** modunda **Okudukça aç** ilk kullanımda açıktır. Sarı kutu o an takip edilen kelimeyi gizler. Takip ilerleyince önceki kelime açılır. Takibi durdurduğunuzda motorun son konumu belirliyse son kelime de açılır. Olası hata veya atlama işareti alan kelimeler gizli kalır. Ayetin tamamına bakmak için dokunun, tekrar dokununca ipucu kapanır. Yalnızca dokunarak çalışmak için **Okudukça aç** seçeneğini kapatın. Tercih bu tarayıcıda saklanır.
 
 Yeşil alt çizgi motorun takip ettiği kelimeleri, sarı çerçeve güncel kelimeyi gösterir. Kırmızı çift çizgi olası hata, turuncu kesik çizgi olası atlama anlamına gelir. Motor atlamayı yeniden değerlendirirse geçici işaret kalkabilir. Takibi durdurduktan sonra **Oturum özeti** ile uyarı gelen ayete dönebilirsiniz. Yeni takip önceki işaretleri temizler.
 
