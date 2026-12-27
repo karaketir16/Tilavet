@@ -7,7 +7,7 @@ const pronunciationLabels = {
   long_vowel: "Uzun ünlü",
   vowel_length: "Ünlü uzunluğu",
   missing_shadda: "Şedde",
-  madd_natural: "Med süresi",
+  madd_natural: "Med (uzatma)",
   tafkheem: "Tefhîm (kalın okuma)",
   ghunna: "Gunne (genizden okuma)",
   qalqalah: "Kalkale",
@@ -65,12 +65,30 @@ function soundChange({ expected, observed, errorClass }) {
   return `${where}${vowels[from]} bekleniyordu, ${heard}.`;
 }
 
-export function pronunciationLabel(issue) {
-  if (issue.errorClass === "madd_natural" && issue.madd?.direction) {
-    return issue.madd.direction === "short" ? "Med kısa kalmış olabilir" : "Med uzun sürmüş olabilir";
+function maddDetail({ id, madd }) {
+  // Tilawa 3.0's v6 verifier tests for shortening only. Its pronunciation
+  // events omit MaddDetail, so they support a warning but no haraka count.
+  const direction = !madd && id?.startsWith("v6-pron-") ? "short" : madd?.direction;
+  if (direction !== "short" && direction !== "long") {
+    return "Uzatmanın eksik mi fazla mı olduğu belirlenemedi.";
   }
+  const message = direction === "short"
+    ? "Sesi eksik uzatmış olabilirsiniz."
+    : "Sesi fazla uzatmış olabilirsiniz.";
+  const { held, expected } = madd ?? {};
+  const { min, max } = expected ?? {};
+  if (![held, min, max].every(Number.isFinite) || held < 0 || min <= 0 || max < min) return message;
+  const rounded = Math.round(held * 10) / 10;
+  if (direction === "short" ? rounded >= min : rounded <= max) return message;
+  const range = min === max ? min : `${min}–${max}`;
+  const count = rounded.toLocaleString("tr-TR");
+  return `${message} Beklenen ${range} hareke, algılanan yaklaşık ${count} hareke.`;
+}
+
+export function pronunciationLabel(issue) {
   const label = pronunciationLabels[issue.errorClass];
   if (!label) return;
+  if (issue.errorClass === "madd_natural") return label + " · " + maddDetail(issue);
   const change = soundChange(issue);
   if (change) return label + " · " + change;
   if (issue.errorClass === "short_vowel") return "Hareke · Hangi harekenin değiştiği belirlenemedi.";

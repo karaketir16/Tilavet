@@ -65,7 +65,7 @@ assert.equal(emptyTracking().read.size, 0);
 assert.equal(emptyTracking().issues.size, 0);
 const follow = followRecitation({ packedAyahs: [], dict: [] }, 1, next => { state = next; });
 const at = word => follow({ type: "position", state: "locked", observed: [{ word }] });
-const note = { type: "checker", id: "med", state: "confirmed", location: a, errorClass: "madd_natural" };
+const note = { type: "checker", id: "v6-pron-1", state: "confirmed", location: a, errorClass: "madd_natural" };
 at(e);
 at(a);
 follow({ ...note, id: "outside", location: e });
@@ -75,7 +75,17 @@ follow(note);
 const review = summarize(state, false, true);
 assert.equal(review.mistakes, 1);
 assert.equal(review.marks.get("1:1:1"), "pronunciation");
-assert.deepEqual(review.verses.get("1:1").notes, [{ word: 1, note: "Med süresi" }]);
+const shortMadd = "Med (uzatma) · Sesi eksik uzatmış olabilirsiniz.";
+assert.equal(summarize(state, true).pronunciationNotes.get("1:1:1"), shortMadd);
+assert.deepEqual(review.verses.get("1:1").notes, [{ word: 1, note: shortMadd }]);
+const med = madd => pronunciationLabel({ ...note, madd });
+assert.equal(med({ direction: "short", held: 1.5, expected: { min: 2, max: 2 } }),
+  shortMadd + " Beklenen 2 hareke, algılanan yaklaşık 1,5 hareke.");
+assert.equal(med({ direction: "long", held: 5, expected: { min: 2, max: 4 } }),
+  "Med (uzatma) · Sesi fazla uzatmış olabilirsiniz. Beklenen 2–4 hareke, algılanan yaklaşık 5 hareke.");
+assert.equal(med({ direction: "short", held: 1.99, expected: { min: 2, max: 2 } }), shortMadd);
+assert.match(med({ direction: "unknown" }), /belirlenemedi/);
+assert.match(pronunciationLabel({ ...note, id: "med" }), /belirlenemedi/);
 assert.ok(review.concealed.has("1:1:1"));
 follow({ ...skip, location: a, state: "confirmed" });
 assert.equal(summarize(state, true).mistakes, 1);
