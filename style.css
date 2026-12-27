@@ -193,7 +193,9 @@ select {
 }
 .script-choice button {
   flex: 1;
-  padding: 10px 4px;
+  padding: 10px 3px;
+  min-width: 0;
+  text-wrap: balance;
   border-radius: 9px;
   font-size: 14px;
 }
@@ -519,6 +521,7 @@ input {
   .type {
     font-size: 17px;
   }
+  .script-choice button { font-size: 13px; }
   .memory-options {
     column-gap: 14px;
     font-size: 13px;

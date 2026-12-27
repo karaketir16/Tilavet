@@ -32,9 +32,33 @@ export function imlaChapters(source, chapters) {
   }));
 }
 
+export function turkiyeChapters(source, chapters) {
+  const data = JSON.parse(source).chapters;
+  if (data?.length !== chapters.length) throw Error("Sure sayısı uyuşmuyor");
+  return chapters.map((chapter, s) => {
+    if (data[s]?.length !== chapter.length) throw Error("Ayet sayısı uyuşmuyor");
+    return chapter.map((verse, a) => {
+      const words = data[s][a];
+      if (words?.length !== verse.length) throw Error("Kelime konumları uyuşmuyor");
+      return words.map((word, i) => {
+        if (word === null && words[i - 1]) return null;
+        if (typeof word !== "string" || !word) throw Error("Kelime eksik");
+        // In this edition U+06EA is used for kasra. Our fonts draw a diamond.
+        return word.replaceAll("\u06ea", "\u0650");
+      });
+    });
+  });
+}
+
+function printedCount(group) {
+  if (group === null) return 0;
+  return group.split(" ").filter(part => /\p{Letter}/u.test(part)).length;
+}
+
 export function wordNumber(verse, word) {
+  if (verse[word - 1] === null) word--;
   let first = 1;
-  for (let i = 0; i < word - 1; i++) first += verse[i].split(" ").length;
-  const last = first + verse[word - 1].split(" ").length - 1;
+  for (let i = 0; i < word - 1; i++) first += printedCount(verse[i]);
+  const last = first + printedCount(verse[word - 1]) - 1;
   return last === first ? String(first) : first + "–" + last;
 }

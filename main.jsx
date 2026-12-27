@@ -26,7 +26,7 @@ import "@fontsource/noto-naskh-arabic/arabic-400.css";
 import "@fontsource/eb-garamond/latin-500.css";
 import "@fontsource/eb-garamond/latin-ext-500.css";
 import { start } from "./engine";
-import { imlaChapters, wordNumber } from "./imla";
+import { imlaChapters, turkiyeChapters, wordNumber } from "./imla";
 import { emptyTracking, lockedWord, summarize, wordKey } from "./tracking";
 import names from "./names";
 import "./style.css";
@@ -51,6 +51,21 @@ const normalize = (text) =>
     .replaceAll("ı", "i");
 const digits = new Intl.NumberFormat("ar-EG");
 const fonts = ["Amiri", "Scheherazade New", "Noto Naskh Arabic"];
+const scripts = {
+  uthmani: { name: "Osmanî", description: "Osmanî yazım · Tanzil Uthmani" },
+  simple: {
+    name: "Sade",
+    description: "Harekeli imlâî yazım · Tanzil Simple Plain",
+    file: "./tanzil-simple-plain.txt",
+    parse: imlaChapters,
+  },
+  turkiye: {
+    name: "Türkiye İmlâsı",
+    description: "Türkiye İmlâsı · Mythpwr/Quran-Data",
+    file: "./turkiye.json",
+    parse: turkiyeChapters,
+  },
+};
 const labels = {
   spoken: "Güncel kelime",
   tracked: "Takip edildi",
@@ -73,9 +88,12 @@ function App({ chapters }) {
   const [autoReveal, setAutoReveal] = useState(() => saved("autoReveal", true));
   const [pronunciation, setPronunciation] = useState(() => saved("pronunciation", false));
   const [font, setFont] = useState(() => saved("font", fonts[0]));
-  const [basic, setBasic] = useState(() => saved("basic", false));
-  const [imla, setImla] = useState(null);
-  const [scriptError, setScriptError] = useState(false);
+  const [script, setScript] = useState(() => {
+    const id = saved("script", saved("basic", false) ? "simple" : "uthmani");
+    return Object.hasOwn(scripts, id) ? id : "uthmani";
+  });
+  const [texts, setTexts] = useState({ uthmani: chapters });
+  const [scriptError, setScriptError] = useState("");
   const [revealed, setRevealed] = useState([]);
   const [dark, setDark] = useState(() => saved("dark", false));
   const [size, setSize] = useState(() => saved("size", 0));
@@ -91,32 +109,36 @@ function App({ chapters }) {
   const session = useRef(null);
   const pending = useRef(null);
   const dialog = useRef(null);
-  const displayed = basic && imla ? imla : chapters;
+  const loadingText = !texts[script];
+  const displayed = texts[script] ?? chapters;
+  const textStyle = scripts[script];
   const verses = displayed[s - 1];
   const key = s + ":" + a;
   const marked = stars.includes(key);
   const busy = state !== "idle";
   useEffect(() => {
-    if (!basic || imla) return;
+    if (!loadingText) {
+      remember("script", script);
+      return;
+    }
     const controller = new AbortController();
-    fetch("./tanzil-simple-plain.txt", { signal: controller.signal })
+    fetch(textStyle.file, { signal: controller.signal })
       .then((response) => {
         if (!response.ok) throw Error("İmlâî metin yüklenemedi");
         return response.text();
       })
       .then((source) => {
         if (controller.signal.aborted) return;
-        setImla(imlaChapters(source, chapters));
-        remember("basic", true);
+        const parsed = textStyle.parse(source, chapters);
+        setTexts(previous => ({ ...previous, [script]: parsed }));
       })
       .catch(() => {
         if (controller.signal.aborted) return;
-        setBasic(false);
-        remember("basic", false);
-        setScriptError(true);
+        setScript("uthmani");
+        setScriptError(textStyle.name + " yüklenemedi. Osmanî metin gösteriliyor.");
       });
     return () => controller.abort();
-  }, [basic, imla, chapters]);
+  }, [script, textStyle, loadingText, chapters]);
   useEffect(() => {
     remember("place", [s, a]);
     if (a === 1) window.scrollTo(0, 0);
@@ -287,7 +309,7 @@ function App({ chapters }) {
           <button
             className="type"
             aria-label="Arapça yazı tipi"
-            title={font + (basic ? " · Sade" : " · Osmanî")}
+            title={font + " · " + textStyle.name}
             onClick={() => setPanel("Arapça yazı tipi")}
           >
             Aa <ChevronDown />
@@ -365,8 +387,8 @@ function App({ chapters }) {
               Ayetin tamamını görmek için dokunun.
             </p>
           )}
-          {basic && !imla && <p className="hint" role="status">Sade metin yükleniyor…</p>}
-          {scriptError && <p className="hint" role="alert">Sade metin yüklenemedi. Osmanî metin gösteriliyor.</p>}
+          {loadingText && <p className="hint" role="status">{textStyle.name} yükleniyor…</p>}
+          {scriptError && <p className="hint" role="alert">{scriptError}</p>}
           <div
             className="verses"
             dir="rtl"
@@ -381,12 +403,18 @@ function App({ chapters }) {
               const visibleWords = [];
               const descriptions = [];
               const content = words.map((word, j) => {
+                if (word === null) return null;
                 const key = verseKey + ":" + (j + 1);
-                const current = key === currentKey;
-                const read = tracking.read.has(key);
-                const masked = covered && (!progressive || !read || concealed.has(key));
-                const issue = marks.get(key);
-                const note = issue === "pronunciation" ? pronunciationNotes.get(key) : undefined;
+                const endKey = words[j + 1] === null ? verseKey + ":" + (j + 2) : key;
+                const current = key === currentKey || endKey === currentKey;
+                const read = tracking.read.has(key) && tracking.read.has(endKey);
+                const masked = covered && (!progressive || !read || concealed.has(key) || concealed.has(endKey));
+                const firstMark = marks.get(key);
+                const secondMark = marks.get(endKey);
+                const issue = firstMark === "pronunciation" ? secondMark ?? firstMark : firstMark ?? secondMark;
+                const note = issue === "pronunciation"
+                  ? pronunciationNotes.get(key) ?? pronunciationNotes.get(endKey)
+                  : undefined;
                 let mark = "";
                 if (!covered || progressive) {
                   if (issue) {
@@ -459,7 +487,9 @@ function App({ chapters }) {
         )}
         <footer>
           Okuma motoru <a href="https://tilawa.dev/">Tilawa</a> · Kur’an metni{" "}
-          <a href="https://tanzil.net/">Tanzil Project</a> ·{" "}
+          {displayed === texts.turkiye
+            ? <a href="https://github.com/Mythpwr/Quran-Data">Mythpwr</a>
+            : <a href="https://tanzil.net/">Tanzil Project</a>} ·{" "}
           <button onClick={() => setPanel("Tilavet hakkında")}>
             Kaynaklar ve gizlilik
           </button>
@@ -516,22 +546,17 @@ function App({ chapters }) {
           {panel === "Arapça yazı tipi" && (
             <>
               <div className="script-choice" role="group" aria-label="Metin stili">
-                <button aria-pressed={!basic} onClick={() => {
-                  setScriptError(false);
-                  setBasic(false);
-                  remember("basic", false);
-                }}>Osmanî</button>
-                <button aria-pressed={basic} onClick={() => {
-                  setScriptError(false);
-                  setBasic(true);
-                  if (imla) remember("basic", true);
-                }}>Sade (İmlâî)</button>
+                {Object.entries(scripts).map(([id, style]) => (
+                  <button key={id} aria-pressed={script === id} onClick={() => {
+                    setScriptError("");
+                    setScript(id);
+                  }}>
+                    {id === "simple" ? "Sade (İmlâî)" : style.name}
+                  </button>
+                ))}
               </div>
               <p className="hint" role="status">
-                {scriptError ? "Sade metin yüklenemedi. Tekrar deneyin." :
-                  basic && !imla ? "Sade metin yükleniyor…" :
-                  basic ? "Harekeli imlâî yazım · Tanzil Simple Plain" :
-                  "Osmanî yazım · Tanzil Uthmani"}
+                {scriptError || (loadingText ? textStyle.name + " yükleniyor…" : textStyle.description)}
               </p>
               {fonts.map((name) => (
                 <button key={name} className="item font-option" aria-pressed={font === name}
@@ -544,7 +569,7 @@ function App({ chapters }) {
                   <span>
                     {name}
                     <span lang="ar" dir="rtl" style={{ fontFamily: name }}>
-                      {hidden ? "الخط العربي" : verses[a - 1].slice(0, 4).join(" ")}
+                      {hidden ? "الخط العربي" : verses[a - 1].filter(Boolean).slice(0, 4).join(" ")}
                     </span>
                   </span>
                   {font === name && <Check />}
@@ -649,6 +674,13 @@ function App({ chapters }) {
                 <a href="https://tanzil.net/">Tanzil Project</a> · Osmanî metin
                 © 2007–2021 ve <a href="./tanzil-simple-plain.txt">Simple Plain 1.1</a>
                 {" "}© 2007–2026, CC BY 3.0
+                <br />
+                <a href="https://github.com/Mythpwr/Quran-Data">Mythpwr/Quran-Data</a>
+                {" "}· Türkiye İmlâsı, <a href="./mythpwr-LICENSE.txt">Apache 2.0</a>
+              </p>
+              <p>
+                Türkiye İmlâsı’nda özel esre işareti yazı tipleriyle uyum için
+                standart esreyle gösterilir. <a href="./turkiye.json">Metin ve kaynak bilgisi</a>
               </p>
               <a href="./notices.txt">Lisanslar ve atıflar</a> ·{" "}
               <a href="https://github.com/karaketir16/Tilavet">Kaynak kodu</a>

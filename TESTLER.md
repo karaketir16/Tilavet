@@ -57,6 +57,8 @@ Kayıtlardaki tecvid hataları uzmanlarca etiketlenmedi. Bu test, sinyallerin ar
 
 ## Sentetik olaylar ve tarayıcı
 
+Türkiye İmlâsı’nda `npm test`, 6.236 ayeti 77.433 takip konumundan yeniden birleştirir. Sonucun SHA-256 özetini gruplama öncesi kaynak dizisiyle karşılaştırır. Nisâ 91, Mü’minûn 44, Sâffât 130, Zümer 46 ve Münâfikûn 10’da iki konum tek yazılı kelimeye karşılık gelir. Kehf 1’in sonundaki ayrı durak işareti son kelimeyle birlikte gösterilir. Test ayrıca Türkiye İmlâsı’nda yalnızca özel esrenin görüntüleme sırasında dönüştüğünü doğrular.
+
 `npm test` ayrıca 6.236 ayetin imlâî metnini Tanzil Simple Plain 1.1 ile karşılaştırır. Ayet numarası olmayan besmeleler takip dizisinin dışında tutulur ve karşılaştırmada geri eklenir. 363 ayette birden fazla imlâî kelime tek takip konumuyla eşleşir. Testler bu gruplamadan sonra metnin kayıpsız kaldığını ve her ayetin takip konumu sayısının Osmanî kaynakla eşleştiğini denetler.
 
 `npm test` belirsiz konum, geri çekme, tekrar, sure değişimi, geçici atlama, düzeltme, çakışan işaretler ve oturum sıfırlamayı örnek olaylarla sınar.

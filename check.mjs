@@ -83,9 +83,24 @@ try {
   assert.equal(await page.locator(".verse").count(), 286);
   assert.equal(await page.locator("#v21 > span").count(), 11);
   assert.equal(await page.locator("#v21 > span").first().textContent(), "يَا أَيُّهَا");
+  await typography.click();
+  await page.getByRole("button", { name: "Türkiye İmlâsı" }).click();
+  await page.getByText("Türkiye İmlâsı · Mythpwr/Quran-Data", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "Kapat" }).click();
+  assert.equal(await page.locator("#v21 > span").first().textContent(), "يَٓا اَيُّهَا");
+  await page.reload();
+  await page.locator("#v21").filter({ hasText: "يَٓا اَيُّهَا" }).waitFor();
+  assert.equal(await typography.getAttribute("title"), "Scheherazade New · Türkiye İmlâsı");
+  await page.locator("button.picker").click();
+  await page.getByPlaceholder("Sure adı veya numarası").fill("4");
+  await page.locator(".item").first().click();
+  assert.equal(await page.locator("#v91 > span").count(), 31);
+  assert.equal(await page.locator("#v91 > span").nth(7).textContent(), "كُلَّمَا");
   await page.getByLabel("Yer imleri", { exact: true }).click();
   await page.locator(".item").click();
   assert.equal(await page.locator("select").inputValue(), "2");
+  assert.equal(await page.locator("#v1 > span").last().textContent(), "الرَّحِيمِ");
+  assert.equal(await page.locator("footer a").nth(1).innerText(), "Mythpwr");
   await page.screenshot({
     path: (process.env.TEMP || "/tmp") + "/tilavet-check.png",
   });
