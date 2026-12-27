@@ -349,28 +349,26 @@ h1 {
 .dark .incorrect { color: #ff9aa7; }
 .dark .skipped { color: #ffbc82; }
 .memory-options {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-wrap: wrap;
-  gap: 8px 20px;
-  padding: 18px 12px 0;
+  text-align: center;
+  padding-top: 18px;
   font-size: 14px;
 }
-.memory-options label {
+.check-option {
   display: inline-flex;
   align-items: center;
   gap: 8px;
   cursor: pointer;
 }
-.memory-options input {
+.check-option input {
+  flex: none;
+  margin: 0;
   width: 18px;
   height: 18px;
   accent-color: #126254;
   cursor: pointer;
 }
-.memory-options label:has(input:disabled), .memory-options input:disabled { cursor: default; }
-.memory-options + .hint { margin: 10px 0 0; }
+.check-option:has(input:disabled), .check-option input:disabled { cursor: default; }
+.memory-options .hint { margin: 10px 0 0; }
 .masked {
   border-radius: 8px;
   user-select: none;
@@ -408,6 +406,13 @@ footer button {
 }
 .summary {
   gap: 16px;
+  margin-right: auto;
+}
+.dock .check-option {
+  flex: none;
+  min-height: 44px;
+  font-size: 14px;
+  margin-right: 6px;
 }
 .summary svg {
   width: 30px;
@@ -531,25 +536,46 @@ input {
     line-height: 2.34;
   }
   .dock {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 6px 10px;
     bottom: 10px;
-    padding: 12px 14px;
+    padding: 12px 12px 10px;
     border-radius: 18px;
     font-size: 13px;
+  }
+  .summary {
+    grid-column: 1 / -1;
+  }
+  .summary > div {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 3px 10px;
+  }
+  .summary small, .summary .review { margin: 0; }
+  .dock .check-option {
+    justify-self: start;
+    font-size: 13px;
+    gap: 6px;
+    margin: 0;
   }
   .summary svg {
     display: none;
   }
   .listen {
-    padding: 14px;
+    padding: 13px 12px;
     font-size: 13px;
   }
   .type {
     font-size: 17px;
   }
   .script-choice button { font-size: 13px; }
-  .memory-options {
-    column-gap: 14px;
-    font-size: 13px;
+  .memory-options { font-size: 13px; }
+}
+@media (max-width: 340px) {
+  .listen {
+    gap: 5px;
+    padding-inline: 8px;
   }
-  .memory-options label { gap: 4px; }
 }

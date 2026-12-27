@@ -354,21 +354,9 @@ function App({ chapters }) {
               <ChevronRight />
             </Icon>
           </div>
-          <div className="memory-options">
-            <label>
-              <input
-                type="checkbox"
-                checked={pronunciation}
-                disabled={busy}
-                onChange={(event) => {
-                  setPronunciation(event.target.checked);
-                  remember("pronunciation", event.target.checked);
-                }}
-              />
-              Tecvid ve telaffuz
-            </label>
-            {hidden && (
-              <label>
+          {hidden && (
+            <div className="memory-options">
+              <label className="check-option">
                 <input
                   type="checkbox"
                   checked={autoReveal}
@@ -379,13 +367,11 @@ function App({ chapters }) {
                 />
                 Okudukça aç
               </label>
-            )}
-          </div>
-          {hidden && (
-            <p className="hint">
-              {autoReveal && "Takip ilerledikçe önceki kelime açılır. "}
-              Ayetin tamamını görmek için dokunun.
-            </p>
+              <p className="hint">
+                {autoReveal && "Takip ilerledikçe önceki kelime açılır. "}
+                Ayetin tamamını görmek için dokunun.
+              </p>
+            </div>
           )}
           {loadingText && <p className="hint" role="status">{textStyle.name} yükleniyor…</p>}
           {scriptError && <p className="hint" role="alert">{scriptError}</p>}
@@ -516,6 +502,18 @@ function App({ chapters }) {
             )}
           </div>
         </div>
+        <label className="check-option">
+          <input
+            type="checkbox"
+            checked={pronunciation}
+            disabled={busy}
+            onChange={(event) => {
+              setPronunciation(event.target.checked);
+              remember("pronunciation", event.target.checked);
+            }}
+          />
+          Tecvid ve telaffuz
+        </label>
         <button
           className="listen"
           disabled={state === "closing"}
