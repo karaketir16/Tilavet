@@ -1,0 +1,22 @@
+# Tilavet
+
+[Kur’an okumaya başla](https://karaketir16.github.io/Tilavet/)
+
+Tilavet, Türkçe arayüzlü, kâr amacı gütmeyen bağımsız bir Kur’an okuma ve ezber uygulamasıdır. [Tilawa](https://tilawa.dev/) projesinden ilham alır ve [@tilawa/core](https://github.com/yazinsai/tilawa) kullanır.
+
+114 sure arasında arama yapın, bir ayet seçin ve **Takibi başlat** düğmesine dokunun. Kelime konumu ve olası ezber hatası sayısı cihazda hesaplanır. Tahminler hatalı olabilir. Ezber modunda ayetlere dokunarak metni açıp kapatabilirsiniz.
+
+Mikrofon HTTPS veya localhost gerektirir. İlk kullanımda Tilawa sunucularından model ve referans indirilir. Ses tarayıcıda işlenir, SDK telemetrisi kapalıdır. Son ayet, yer imleri ve görünüm tercihleri bu tarayıcıda tutulur.
+
+## Geliştirme
+
+Node.js 24+, npm. `npm ci`, ardından `npm run dev`. Yerel adresin sonuna `/Tilavet/` ekleyin. `npm run build` ile statik çıktı dist klasörüne yazılır.
+
+Üretim derlemesi için `npm run preview -- --port 4271` ve ayrı terminalde Chrome kuruluysa `node check.mjs http://localhost:4271/Tilavet/ --mic`. Test sentetik mikrofon kullanır. Gerçek kıraat doğruluğunu ölçmez.
+
+## Kaynaklar ve lisanslar
+
+- Özgün uygulama kodu MIT, 2026 karaketir16. Tasarım bağımsızdır, Tilawa’nın resmî Türkçe sürümü değildir.
+- Tilawa SDK ve v6 modelleri © yazinsai, MIT. [Lisans](TILAWA-LICENSE.txt) ve [katkılar](TILAWA-NOTICE.md).
+- Arapça metin © 2007–2021 [Tanzil Project](https://tanzil.net/), [CC BY 3.0 ve metin koşulları](https://tanzil.net/docs/Text_License). Metni değiştirmeden kullanın. [Güncellemeler](https://tanzil.net/updates/). Kelimeler [Tilawa referansından](https://tilawa.dev/v6/reference/ref-v6-45.json) aynen alınır. Referansın yerel kopyasıyla `node prepare.mjs ref-v6-45.json` veri ve bildirimleri yeniden oluşturur.
+- ONNX Runtime Web, fontlar ve diğer bileşenlerin lisansları [bildirimlerde](public/notices.txt) yer alır.
