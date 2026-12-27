@@ -25,6 +25,10 @@ try {
   });
   await page.goto(process.argv[2] || "http://localhost:4271/Tilavet/");
   await page.waitForSelector("#v7");
+  const typography = page.getByLabel("Arapça yazı tipi", { exact: true });
+  assert.equal(await typography.getAttribute("title"), "Amiri · Türkiye İmlâsı");
+  assert.equal(await page.locator("#v1 > span").last().textContent(), "الرَّحِيمِ");
+  assert.ok(await page.locator(".verses").evaluate(el => getComputedStyle(el).fontFamily.startsWith("Amiri")));
   for (const width of [1280, 375]) {
     await page.setViewportSize({ width, height: 850 });
     await page.evaluate(() => document.fonts.ready);
@@ -35,6 +39,9 @@ try {
     );
     console.log(width, await page.locator("article").boundingBox());
   }
+  await typography.click();
+  await page.getByRole("button", { name: "Osmanî" }).click();
+  await page.getByRole("button", { name: "Kapat" }).click();
   const original = await page.locator(".verses").textContent();
   const pronunciation = page.getByLabel("Tecvid ve telaffuz", { exact: true });
   assert.equal(await pronunciation.isChecked(), false);
@@ -51,7 +58,6 @@ try {
   await page.reload();
   await page.waitForSelector("#v7");
   assert.ok(await pronunciation.isChecked());
-  const typography = page.getByLabel("Arapça yazı tipi", { exact: true });
   assert.equal(await typography.getAttribute("title"), "Scheherazade New · Osmanî");
   await typography.click();
   await page.getByRole("button", { name: "Sade (İmlâî)" }).click();

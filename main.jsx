@@ -87,10 +87,13 @@ function App({ chapters }) {
   const [hidden, setHidden] = useState(false);
   const [autoReveal, setAutoReveal] = useState(() => saved("autoReveal", true));
   const [pronunciation, setPronunciation] = useState(() => saved("pronunciation", false));
-  const [font, setFont] = useState(() => saved("font", fonts[0]));
+  const [font, setFont] = useState(() => saved("font", "Amiri"));
   const [script, setScript] = useState(() => {
-    const id = saved("script", saved("basic", false) ? "simple" : "uthmani");
-    return Object.hasOwn(scripts, id) ? id : "uthmani";
+    const id = saved("script", null);
+    if (Object.hasOwn(scripts, id)) return id;
+    const legacyBasic = saved("basic", null);
+    if (typeof legacyBasic === "boolean") return legacyBasic ? "simple" : "uthmani";
+    return "turkiye";
   });
   const [texts, setTexts] = useState({ uthmani: chapters });
   const [scriptError, setScriptError] = useState("");
@@ -118,7 +121,7 @@ function App({ chapters }) {
   const busy = state !== "idle";
   useEffect(() => {
     if (!loadingText) {
-      remember("script", script);
+      if (!scriptError) remember("script", script);
       return;
     }
     const controller = new AbortController();
@@ -138,7 +141,7 @@ function App({ chapters }) {
         setScriptError(textStyle.name + " yüklenemedi. Osmanî metin gösteriliyor.");
       });
     return () => controller.abort();
-  }, [script, textStyle, loadingText, chapters]);
+  }, [script, textStyle, loadingText, chapters, scriptError]);
   useEffect(() => {
     remember("place", [s, a]);
     if (a === 1) window.scrollTo(0, 0);
@@ -383,7 +386,7 @@ function App({ chapters }) {
             lang="ar"
             style={{ "--delta": size * 3 + "px", "--arabic-font": font }}
           >
-            {verses.map((words, i) => {
+            {!loadingText && verses.map((words, i) => {
               const num = i + 1;
               const verseKey = s + ":" + num;
               const covered = hidden && !revealed.includes(verseKey);
@@ -572,7 +575,7 @@ function App({ chapters }) {
                       {font === name && <Check />}
                     </span>
                     <span lang="ar" dir="rtl" style={{ fontFamily: name }}>
-                      {hidden ? "الخط العربي" : verses[a - 1].filter(Boolean).slice(0, 4).join(" ")}
+                      {hidden || loadingText ? "الخط العربي" : verses[a - 1].filter(Boolean).slice(0, 4).join(" ")}
                     </span>
                   </span>
                 </button>
