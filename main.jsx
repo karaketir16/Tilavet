@@ -391,6 +391,8 @@ function App({ chapters }) {
           {scriptError && <p className="hint" role="alert">{scriptError}</p>}
           <div
             className="verses"
+            data-script={script}
+            data-font={font}
             dir="rtl"
             lang="ar"
             style={{ "--delta": size * 3 + "px", "--arabic-font": font }}
@@ -567,12 +569,14 @@ function App({ chapters }) {
                   }}
                 >
                   <span>
-                    {name}
+                    <span className="font-label">
+                      {name}
+                      {font === name && <Check />}
+                    </span>
                     <span lang="ar" dir="rtl" style={{ fontFamily: name }}>
                       {hidden ? "الخط العربي" : verses[a - 1].filter(Boolean).slice(0, 4).join(" ")}
                     </span>
                   </span>
-                  {font === name && <Check />}
                 </button>
               ))}
             </>

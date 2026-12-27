@@ -92,6 +92,36 @@ try {
   await page.locator("#v21").filter({ hasText: "يَٓا اَيُّهَا" }).waitFor();
   assert.equal(await typography.getAttribute("title"), "Scheherazade New · Türkiye İmlâsı");
   await page.locator("button.picker").click();
+  await page.getByPlaceholder("Sure adı veya numarası").fill("55");
+  await page.locator(".item").first().click();
+  await page.locator("select").selectOption("2");
+  await typography.click();
+  // A high mark in 55:2 used to extend beyond the CSS line box into the font name.
+  for (const width of [375, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    const gaps = await page.locator(".font-option").evaluateAll(async buttons => {
+      await document.fonts.ready;
+      const context = document.createElement("canvas").getContext("2d");
+      return buttons.map(button => {
+        const sample = button.querySelector("[lang=ar]");
+        const style = getComputedStyle(sample);
+        context.font = style.fontSize + " " + style.fontFamily;
+        const ascent = context.measureText(sample.textContent).actualBoundingBoxAscent;
+        const marker = document.createElement("span");
+        marker.style.display = "inline-block";
+        sample.append(marker);
+        const baseline = marker.getBoundingClientRect().top;
+        marker.remove();
+        return baseline - ascent - button.querySelector(".font-label").getBoundingClientRect().bottom;
+      });
+    });
+    assert.equal(gaps.length, 3);
+    assert.ok(gaps.every(gap => gap >= 4), "Önizleme boşlukları (px) " + gaps.join(", "));
+    assert.match(await page.locator(".font-option [lang=ar]").first().textContent(), /نَۜ$/u);
+  }
+  await page.setViewportSize({ width: 375, height: 850 });
+  await page.getByRole("button", { name: "Kapat" }).click();
+  await page.locator("button.picker").click();
   await page.getByPlaceholder("Sure adı veya numarası").fill("4");
   await page.locator(".item").first().click();
   assert.equal(await page.locator("#v91 > span").count(), 31);
