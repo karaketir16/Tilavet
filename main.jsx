@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import {
   BookOpen,
   Bookmark,
+  Check,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -20,10 +21,12 @@ import {
 } from "lucide-react";
 import "@fontsource-variable/manrope";
 import "@fontsource/amiri/arabic-400.css";
+import "@fontsource/scheherazade-new/arabic-400.css";
+import "@fontsource/noto-naskh-arabic/arabic-400.css";
 import "@fontsource/eb-garamond/latin-500.css";
 import "@fontsource/eb-garamond/latin-ext-500.css";
 import { start } from "./engine";
-import { emptyTracking, lockedWord, summarize, trackEvent, wordKey } from "./tracking";
+import { emptyTracking, lockedWord, summarize, wordKey } from "./tracking";
 import names from "./names";
 import "./style.css";
 
@@ -46,11 +49,13 @@ const normalize = (text) =>
     .replace(/\p{M}/gu, "")
     .replaceAll("ı", "i");
 const digits = new Intl.NumberFormat("ar-EG");
+const fonts = ["Amiri", "Scheherazade New", "Noto Naskh Arabic"];
 const labels = {
   spoken: "Güncel kelime",
   tracked: "Takip edildi",
   incorrect: "Olası hata",
   skipped: "Olası atlama",
+  pronunciation: "Tecvid ve telaffuz",
 };
 function Icon({ label, children, ...props }) {
   return (
@@ -65,6 +70,8 @@ function App({ chapters }) {
   const [filter, setFilter] = useState("");
   const [hidden, setHidden] = useState(false);
   const [autoReveal, setAutoReveal] = useState(() => saved("autoReveal", true));
+  const [pronunciation, setPronunciation] = useState(() => saved("pronunciation", false));
+  const [font, setFont] = useState(() => saved("font", fonts[0]));
   const [revealed, setRevealed] = useState([]);
   const [dark, setDark] = useState(() => saved("dark", false));
   const [size, setSize] = useState(() => saved("size", 0));
@@ -74,7 +81,7 @@ function App({ chapters }) {
   const [tracking, setTracking] = useState(emptyTracking);
   const [finished, setFinished] = useState(false);
   const position = state === "active" ? tracking.current : null;
-  const { marks, verses: issueVerses, mistakes, tracked, concealed } =
+  const { marks, verses: issueVerses, mistakes, tracked, concealed, pronunciationNotes } =
     summarize(tracking, state === "active", finished);
   const currentKey = position && wordKey(position);
   const session = useRef(null);
@@ -144,10 +151,11 @@ function App({ chapters }) {
         signal: pending.current.signal,
         surah: s,
         ayah: a,
+        pronunciation,
         onProgress: setStatus,
         onError: setStatus,
-        onEvent: (event) => {
-          setTracking((previous) => trackEvent(previous, event));
+        onTracking: (next, event) => {
+          setTracking(next);
           const word = lockedWord(event);
           if (word) {
             setPlace([word.surah, word.ayah]);
@@ -250,7 +258,14 @@ function App({ chapters }) {
           >
             <Minus />
           </Icon>
-          <span className="type">Aa</span>
+          <button
+            className="type"
+            aria-label="Arapça yazı tipi"
+            title={font}
+            onClick={() => setPanel("Arapça yazı tipi")}
+          >
+            Aa <ChevronDown />
+          </button>
           <Icon
             label="Yazıyı büyüt"
             disabled={size >= 4}
@@ -291,8 +306,20 @@ function App({ chapters }) {
               <ChevronRight />
             </Icon>
           </div>
-          {hidden && (
-            <div className="memory-options">
+          <div className="memory-options">
+            <label>
+              <input
+                type="checkbox"
+                checked={pronunciation}
+                disabled={busy}
+                onChange={(event) => {
+                  setPronunciation(event.target.checked);
+                  remember("pronunciation", event.target.checked);
+                }}
+              />
+              Tecvid ve telaffuz
+            </label>
+            {hidden && (
               <label>
                 <input
                   type="checkbox"
@@ -304,17 +331,19 @@ function App({ chapters }) {
                 />
                 Okudukça aç
               </label>
-              <p className="hint">
-                {autoReveal && "Takip ilerledikçe önceki kelime açılır. "}
-                Ayetin tamamını görmek için dokunun.
-              </p>
-            </div>
+            )}
+          </div>
+          {hidden && (
+            <p className="hint">
+              {autoReveal && "Takip ilerledikçe önceki kelime açılır. "}
+              Ayetin tamamını görmek için dokunun.
+            </p>
           )}
           <div
             className="verses"
             dir="rtl"
             lang="ar"
-            style={{ "--delta": size * 3 + "px" }}
+            style={{ "--delta": size * 3 + "px", "--arabic-font": font }}
           >
             {verses.map((words, i) => {
               const num = i + 1;
@@ -329,11 +358,12 @@ function App({ chapters }) {
                 const read = tracking.read.has(key);
                 const masked = covered && (!progressive || !read || concealed.has(key));
                 const issue = marks.get(key);
+                const note = issue === "pronunciation" ? pronunciationNotes.get(key) : undefined;
                 let mark = "";
                 if (!covered || progressive) {
                   if (issue) {
                     mark = issue;
-                    descriptions.push((j + 1) + ". kelime, " + labels[issue]);
+                    descriptions.push((j + 1) + ". kelime, " + (note ?? labels[issue]));
                   } else if (current) mark = "spoken";
                   else if (read && !masked) mark = "tracked";
                 }
@@ -344,8 +374,8 @@ function App({ chapters }) {
                       className={masked ? "masked " + mark : mark}
                       aria-hidden={masked || undefined}
                       aria-current={current && !masked ? "true" : undefined}
-                      aria-description={labels[mark]}
-                      title={labels[mark]}
+                      aria-description={mark ? note ?? labels[mark] : undefined}
+                      title={mark ? note ?? labels[mark] : undefined}
                     >
                       {masked ? <span>{word}</span> : word}
                     </span>{" "}
@@ -392,7 +422,9 @@ function App({ chapters }) {
         </article>
         {(busy || finished) && (
           <div className="legend">
-            {Object.entries(labels).map(([mark, label]) => (
+            {Object.entries(labels).filter(([mark]) =>
+              mark !== "pronunciation" || pronunciationNotes.size || (busy && pronunciation)
+            ).map(([mark, label]) => (
               <span key={mark} className={mark}>{label}</span>
             ))}
           </div>
@@ -453,15 +485,44 @@ function App({ chapters }) {
               <X />
             </Icon>
           </div>
+          {panel === "Arapça yazı tipi" && (
+            <>
+              {fonts.map((name) => (
+                <button key={name} className="item font-option" aria-pressed={font === name}
+                  onClick={() => {
+                    setFont(name);
+                    remember("font", name);
+                    setPanel("");
+                  }}
+                >
+                  <span>
+                    {name}
+                    <span lang="ar" dir="rtl" style={{ fontFamily: name }}>
+                      {hidden ? "الخط العربي" : chapters[s - 1][a - 1].slice(0, 4).join(" ")}
+                    </span>
+                  </span>
+                  {font === name && <Check />}
+                </button>
+              ))}
+            </>
+          )}
           {panel === "Oturum özeti" && (
             <>
               <p>
                 {tracked} farklı kelime takip edildi. {mistakes} olası hata.
                 {" "}Yeşil çizgi motorun takip ettiği kelimeleri gösterir.
               </p>
-              {[...issueVerses.entries()].map(([key, { surah, ayah }]) => (
+              {pronunciationNotes.size > 0 && (
+                <p>Mor noktalı çizgi, telaffuzunu kontrol edebileceğiniz kelimeleri gösterir.</p>
+              )}
+              {[...issueVerses.entries()].map(([key, { surah, ayah, notes }]) => (
                 <button className="item" key={key} onClick={() => go(surah, ayah)}>
-                  {names[surah - 1]} · {ayah}. ayete dön
+                  <span className="review-verse">
+                    {names[surah - 1]} · {ayah}. ayete dön
+                    {notes.map(({ word, note }, index) => (
+                      <small key={index}>{word}. kelime · {note}</small>
+                    ))}
+                  </span>
                   <ChevronRight />
                 </button>
               ))}
@@ -517,6 +578,12 @@ function App({ chapters }) {
                 Bir başlangıç ayeti seçin ve “Takibi başlat”a dokunun. Mikrofon
                 izniyle okuduğunuz kelime takip edilir. Olası hatalar tahmindir.
                 Sonucu bir hocayla doğrulayın.
+              </p>
+              <p>
+                Takibe başlamadan önce “Tecvid ve telaffuz”u seçerseniz motor
+                hareke, mahreç, şedde, med, gunne, tefhîm ve kalkaleyi de
+                kontrol eder. Mor noktalı çizgiyle işaretlenen kelimelerin
+                ayrıntılarını oturum özetinde bulabilirsiniz.
               </p>
               <p>
                 Turuncu kesik çizgi, motorun bir kelimeyi veya bölümü atlamış

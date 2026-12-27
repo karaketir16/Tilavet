@@ -35,6 +35,24 @@ try {
     );
     console.log(width, await page.locator("article").boundingBox());
   }
+  const original = await page.locator(".verses").textContent();
+  const pronunciation = page.getByLabel("Tecvid ve telaffuz", { exact: true });
+  assert.equal(await pronunciation.isChecked(), false);
+  await pronunciation.check();
+  for (const name of ["Amiri", "Noto Naskh Arabic", "Scheherazade New"]) {
+    await page.getByLabel("Arapça yazı tipi").click();
+    await page.getByRole("button", { name: new RegExp("^" + name) }).click();
+    await page.evaluate(() => document.fonts.ready);
+    assert.ok(await page.evaluate(font => document.fonts.check('29px "' + font + '"', 'بِسْمِ'), name));
+    assert.ok((await page.locator(".verses").evaluate(el => getComputedStyle(el).fontFamily)).includes(name));
+    assert.equal(await page.locator(".verses").textContent(), original);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  }
+  await page.reload();
+  await page.waitForSelector("#v7");
+  assert.ok(await pronunciation.isChecked());
+  assert.equal(await page.getByLabel("Arapça yazı tipi").getAttribute("title"), "Scheherazade New");
+  if (!process.argv.includes("--pronunciation")) await pronunciation.uncheck();
   await page.getByText("Ezber", { exact: true }).click();
   const autoReveal = page.getByLabel("Okudukça aç");
   assert.ok(await autoReveal.isChecked());
@@ -44,7 +62,7 @@ try {
   await page.getByText("Oku", { exact: true }).click();
   await page.getByLabel("Ayeti kaydet").click();
   await page.locator("button.picker").click();
-  await page.locator("input").fill("bakara");
+  await page.getByPlaceholder("Sure adı veya numarası").fill("bakara");
   await page.locator(".item").click();
   assert.equal(await page.locator(".verse").count(), 286);
   await page.getByLabel("Yer imleri", { exact: true }).click();
@@ -70,6 +88,7 @@ try {
       { timeout: 90000 },
     );
     console.log(await page.locator("[role=status]").innerText());
+    assert.ok(await pronunciation.isDisabled());
     assert.equal(await page.locator(".listen").innerText(), "Durdur");
     if (wav) {
       await page.waitForSelector(".verse .masked.spoken", { timeout: 40000 });
@@ -88,7 +107,7 @@ try {
       if (process.argv.includes("--skip")) {
         await page.waitForFunction(
           () => document.querySelectorAll("#v4 .masked.skipped").length === 3 &&
-            document.querySelector("[role=status]")?.textContent.includes("1 olası hata"),
+            /[1-9]\d* olası hata/.test(document.querySelector("[role=status]")?.textContent),
           null,
           { timeout: 60000 },
         );
@@ -98,6 +117,8 @@ try {
     await page.getByRole("button", { name: "Takibi başlat" }).waitFor();
     await page.locator(".review").click();
     await page.getByRole("heading", { name: "Oturum özeti" }).waitFor();
+    assert.ok(await pronunciation.isEnabled());
+    console.log("Telaffuz notları", await page.locator(".review-verse small").allTextContents());
     if (process.argv.includes("--skip")) {
       await page.getByText("4. ayete dön", { exact: false }).click();
       assert.equal(await page.locator("select").inputValue(), "4");

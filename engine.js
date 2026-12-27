@@ -1,7 +1,7 @@
 import runtimeModule from "onnxruntime-web/ort-wasm-simd-threaded.jsep.mjs?url";
 import runtimeBinary from "onnxruntime-web/ort-wasm-simd-threaded.jsep.wasm?url";
 import { createTilawa, prepareMicrophone } from "@tilawa/core/web";
-import { indexOmissions, lockedWord, passage } from "./tracking";
+import { followRecitation, passage, summarize } from "./tracking";
 
 function microphoneMessage(error) {
   if (error?.reason === "insecure-context") {
@@ -17,9 +17,11 @@ export async function start({
   signal = new AbortController().signal,
   surah,
   ayah,
+  pronunciation = false,
   onProgress,
   onUpdate,
   onEvent,
+  onTracking,
   onError,
 }) {
   let prepared;
@@ -27,8 +29,6 @@ export async function start({
   let mic;
   let unsubscribe;
   let stopping;
-  let position;
-  const confirmed = new Set();
   let stage = "microphone";
 
   const stop = async () => {
@@ -61,7 +61,6 @@ export async function start({
     stage = "model";
     onProgress?.("Tilavet modeli yükleniyor…");
     const { default: reference } = await import("@tilawa/core/assets/ref-v6-45.json");
-    const locations = indexOmissions(reference);
     signal.throwIfAborted();
     tilawa = await createTilawa({
       signal,
@@ -80,24 +79,16 @@ export async function start({
 
     signal.throwIfAborted();
     stage = "passage";
-    const session = tilawa.startMemorization(passage(reference, surah, ayah));
-    let started = false;
-    unsubscribe = session.subscribe((event) => {
-      if (event.type === "position") {
-        position = lockedWord(event);
-        if (position?.surah === surah) started = true;
-        if (!started) return;
-        onEvent?.(event);
-      } else if (event.type === "checker") {
-        if (!started && event.location.surah !== surah) return;
-        onEvent?.({ ...event, locations: locations(event) });
-        if (event.state === "confirmed") confirmed.add(event.id);
-        else if (event.state !== "suspected") confirmed.delete(event.id);
-      } else {
-        return;
-      }
-      if (position) onUpdate?.({ ...position, mistakes: confirmed.size });
+    const session = tilawa.startMemorization(passage(reference, surah, ayah), {
+      pronunciation,
     });
+    unsubscribe = session.subscribe(followRecitation(reference, surah, (tracking, event) => {
+      onEvent?.(event);
+      onTracking?.(tracking, event);
+      if (onUpdate && tracking.current) {
+        onUpdate({ ...tracking.current, mistakes: summarize(tracking, true).mistakes });
+      }
+    }));
 
     stage = "microphone";
     mic = await tilawa.listen(session, {

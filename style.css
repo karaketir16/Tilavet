@@ -179,7 +179,21 @@ select {
 }
 .type {
   font-size: 21px;
+  gap: 2px;
+  padding: 6px 2px;
+  border-bottom: 1px solid var(--edge);
 }
+.type svg { width: 12px; }
+.font-option, .review-verse { text-align: left; }
+.font-option[aria-pressed="true"] { background: var(--tint); }
+.font-option [lang="ar"] {
+  display: block;
+  font-size: 28px;
+  line-height: 2;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+.font-option svg { flex-shrink: 0; }
 article,
 .dock,
 dialog {
@@ -241,7 +255,7 @@ h1 {
   text-align: center;
   padding: 40px 7% 46px;
   font:
-    400 calc(37px + var(--delta))/2.26 Amiri,
+    400 calc(37px + var(--delta))/2.26 var(--arabic-font), Amiri,
     serif;
   overflow-wrap: anywhere;
   white-space: normal;
@@ -297,6 +311,8 @@ h1 {
 .tracked { color: #147044; text-decoration: underline; }
 .incorrect { color: #b12236; text-decoration: underline double; }
 .skipped { color: #a34a08; text-decoration: underline dashed; }
+.pronunciation { color: #7243a5; text-decoration: underline dotted; }
+.dark .pronunciation { color: #d4b1ff; }
 .dark .tracked { color: #8cdda9; }
 .dark .incorrect { color: #ff9aa7; }
 .dark .skipped { color: #ffbc82; }
@@ -305,8 +321,9 @@ h1 {
   align-items: center;
   justify-content: center;
   flex-wrap: wrap;
-  gap: 6px;
-  padding: 16px 16px 0;
+  gap: 8px 20px;
+  padding: 18px 12px 0;
+  font-size: 14px;
 }
 .memory-options label {
   display: inline-flex;
@@ -320,7 +337,8 @@ h1 {
   accent-color: #126254;
   cursor: pointer;
 }
-.memory-options .hint { margin: 0; }
+.memory-options label:has(input:disabled), .memory-options input:disabled { cursor: default; }
+.memory-options + .hint { margin: 10px 0 0; }
 .masked {
   border-radius: 8px;
   user-select: none;
@@ -329,6 +347,7 @@ h1 {
 .masked:not(.spoken) { background: var(--tint); }
 .masked.skipped { border-bottom: 2px dashed currentColor; }
 .masked.incorrect { border-bottom: 3px double currentColor; }
+.masked.pronunciation { border-bottom: 3px dotted currentColor; }
 .hint,
 footer {
   text-align: center;
@@ -483,4 +502,9 @@ input {
   .type {
     font-size: 17px;
   }
+  .memory-options {
+    column-gap: 14px;
+    font-size: 13px;
+  }
+  .memory-options label { gap: 4px; }
 }

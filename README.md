@@ -10,6 +10,10 @@ Tilavet, Türkçe arayüzlü, kâr amacı gütmeyen bağımsız bir Kur’an oku
 
 Yeşil alt çizgi motorun takip ettiği kelimeleri, sarı çerçeve güncel kelimeyi gösterir. Kırmızı çift çizgi olası hata, turuncu kesik çizgi olası atlama anlamına gelir. Motor atlamayı yeniden değerlendirirse geçici işaret kalkabilir. Takibi durdurduktan sonra **Oturum özeti** ile uyarı gelen ayete dönebilirsiniz. Yeni takip önceki işaretleri temizler.
 
+**Tecvid ve telaffuz** seçeneğini takibi başlatmadan önce açabilirsiniz. Tilawa’nın Hafs modeli hareke, mahreç, şedde, med, gunne, tefhîm ve kalkale için olası sorunları mor noktalı çizgiyle gösterir. Oturum özetinde ayet, kelime sırası ve uyarı türü yer alır. Bulguları bir hocayla kontrol edin.
+
+**Aa** düğmesinden Amiri, Scheherazade New veya Noto Naskh Arabic yazı tipini seçin. Üçü de aynı Osmanî metni kullanır. Yazı tipi ve telaffuz kontrolü tercihleriniz tarayıcıda saklanır.
+
 Mikrofon HTTPS veya localhost gerektirir. İlk kullanımda Tilawa sunucularından model indirilir. Referans uygulamayla birlikte sunulur. Ses tarayıcıda işlenir, SDK telemetrisi kapalıdır. Son ayet, yer imleri ve görünüm tercihleri bu tarayıcıda tutulur.
 
 ## Geliştirme

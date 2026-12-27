@@ -47,6 +47,14 @@ Betik ses verisini 100 ms parçalarla doğrudan `session.pushAudio` üzerinden i
 
 **Düzenlemeler.** FFmpeg ile 16 kHz mono WAV’a dönüştürülür. Hız denemesinde `atempo=1.2` kullanılır. 24,50–29,30 sn arası bölüm bir denemede tekrarlanır, diğerinde çıkarılır. Kelime denemesinde 31,22–32,03 sn arası çıkarılır. Düzenlenen sesler geçici klasörde üretilir ve test sonunda temizlenir.
 
+## Tecvid ve telaffuz
+
+`npm run test:audio -- --pronunciation --suite azeez.mp3 ibrahimmusa4.ogg` aynı kayıtları telaffuz kontrolüyle işler. Tek dosya için `npm run test:audio -- --pronunciation kayit.wav 1 1` kullanın. `confirmed` motorun ürettiği tüm kesinleşmiş olayları, `pronunciationNotes` ise arayüzde gösterilen telaffuz notlarını içerir. Uygulama takip edilmeyen konumlara veya atlanan kelimelere ait telaffuz notlarını eler.
+
+Altı denemede iki atlama da bulundu. İkinci kaydın girişinde Nahl suresiyle ilişkilendirilen üç uyarı ve çıkarılan ayetin ilk kelimesine gelen med uyarısı elendi. Node.js testinde kesilen bölümün hemen öncesindeki kelimede bir harf telaffuzu uyarısı kaldı. Chrome’un sanal mikrofonu farklı bir med uyarısı üretti. Sesin tarayıcıda işlenmesi sonuçları etkileyebilir.
+
+Kayıtlardaki tecvid hataları uzmanlarca etiketlenmedi. Bu test, sinyallerin arayüze aktarımını ve atlama uyarılarıyla etkileşimini denetler.
+
 ## Sentetik olaylar ve tarayıcı
 
 `npm test` belirsiz konum, geri çekme, tekrar, sure değişimi, geçici atlama, düzeltme, çakışan işaretler ve oturum sıfırlamayı örnek olaylarla sınar.
@@ -62,7 +70,7 @@ node check.mjs http://localhost:4271/Tilavet/ --mic
 ```powershell
 ffmpeg -i azeez.mp3 -filter_complex "aresample=16000,aformat=channel_layouts=mono,asplit=2[a][b];[a]atrim=end=24.5[l];[b]atrim=start=29.3,asetpts=PTS-STARTPTS[r];[l][r]concat=n=2:v=0:a=1" atlama.wav
 $env:TILAVET_MIC_WAV = "atlama.wav"
-node check.mjs http://localhost:4271/Tilavet/ --mic --skip
+node check.mjs http://localhost:4271/Tilavet/ --mic --skip --pronunciation
 ```
 
 Bu deneme Ezber modunda başlar. Güncel kelimenin kapalı kalmasını, takip edilen önceki kelimelerin açılmasını, otomatik açmayı kapatıp açmayı ve dokunarak ipucu almayı denetler. Atlanan üç kelimenin gizli kalmasını, özetten ayete dönüşü, Oku modunda işaretlerin görünmesini ve yeni oturumda temizliği de sınar. Fiziksel mikrofon ve telefon donanımının etkileri ayrıca ölçülmelidir.

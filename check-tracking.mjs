@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { emptyTracking, indexOmissions, summarize, trackEvent } from "./tracking.js";
+import { emptyTracking, followRecitation, indexOmissions, summarize, trackEvent } from "./tracking.js";
 
 const [a, b, c, d, e] = [[1, 1, 1], [1, 1, 2], [1, 1, 3], [1, 2, 1], [2, 1, 1]]
   .map(([surah, ayah, word]) => ({ surah, ayah, word }));
@@ -63,4 +63,22 @@ assert.equal(summarize(state, false).marks.get("1:1:3"), "incorrect");
 assert.equal(summarize(state, false).marks.get("2:1:1"), "skipped");
 assert.equal(emptyTracking().read.size, 0);
 assert.equal(emptyTracking().issues.size, 0);
+const follow = followRecitation({ packedAyahs: [], dict: [] }, 1, next => { state = next; });
+const at = word => follow({ type: "position", state: "locked", observed: [{ word }] });
+const note = { type: "checker", id: "med", state: "confirmed", location: a, errorClass: "madd_natural" };
+at(e);
+at(a);
+follow({ ...note, id: "outside", location: e });
+follow({ ...note, state: "suspected" });
+assert.equal(summarize(state, true).mistakes, 0);
+follow(note);
+const review = summarize(state, false, true);
+assert.equal(review.mistakes, 1);
+assert.equal(review.marks.get("1:1:1"), "pronunciation");
+assert.deepEqual(review.verses.get("1:1").notes, [{ word: 1, note: "Med süresi" }]);
+assert.ok(review.concealed.has("1:1:1"));
+follow({ ...skip, location: a, state: "confirmed" });
+assert.equal(summarize(state, true).mistakes, 1);
+assert.equal(summarize(state, true).marks.get("1:1:1"), "skipped");
+assert.equal(summarize(state, true).pronunciationNotes.size, 0);
 console.log("Sentetik takip olayları geçti.");
