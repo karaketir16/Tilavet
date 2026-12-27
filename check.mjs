@@ -145,6 +145,8 @@ try {
     await page.locator("select").selectOption("1");
     await page.getByText("Ezber", { exact: true }).click();
     await page.locator(".listen").click();
+    await page.locator(".listen.loading .spinner").waitFor();
+    assert.match(await page.locator(".listen").innerText(), /Yükleniyor/);
     await page.getByRole("button", { name: "İptal" }).click();
     await page.getByText("Takip iptal edildi.").waitFor();
     await page.locator(".listen").click();
@@ -184,6 +186,15 @@ try {
     }
     await page.locator(".listen").click();
     await page.getByRole("button", { name: "Takibi başlat" }).waitFor();
+    const purple = page.locator(".verse button.pronunciation").first();
+    if (await purple.count()) {
+      const covered = await page.locator(".covered").count();
+      await purple.click();
+      await page.getByRole("dialog", { name: "Telaffuz ayrıntısı" }).waitFor();
+      assert.equal(await page.locator(".pronunciation-detail [lang=ar]").count(), 0);
+      assert.equal(await page.locator(".covered").count(), covered);
+      await page.getByRole("button", { name: "Kapat" }).click();
+    }
     await page.locator(".review").click();
     await page.getByRole("heading", { name: "Oturum özeti" }).waitFor();
     assert.ok(await pronunciation.isEnabled());

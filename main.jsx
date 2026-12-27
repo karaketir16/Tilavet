@@ -9,6 +9,7 @@ import {
   ChevronRight,
   EyeOff,
   Info,
+  LoaderCircle,
   Mic,
   Moon,
   Square,
@@ -80,9 +81,26 @@ function Icon({ label, children, ...props }) {
     </button>
   );
 }
+
+function PronunciationDetail({ selection, words, notes, font }) {
+  const { surah, ayah, index, masked } = selection;
+  const first = index + 1;
+  const last = words[index + 1] === null ? first + 1 : first;
+  const details = notes.filter(({ word }) => word >= first && word <= last);
+  return (
+    <div className="pronunciation-detail">
+      <small>{names[surah - 1]} · {ayah}. ayet · {wordNumber(words, first)}. kelime</small>
+      {!masked && <p lang="ar" dir="rtl" style={{ fontFamily: font }}>{words[index]}</p>}
+      {details.map(({ note }, i) => <p key={i}>{note}</p>)}
+      <small>{details.length ? "Bu uyarı motorun tahminidir." : "Bu uyarı geri çekildi."}</small>
+    </div>
+  );
+}
+
 function App({ chapters }) {
   const [[s, a], setPlace] = useState(() => saved("place", [1, 1]));
   const [panel, setPanel] = useState("");
+  const [selection, setSelection] = useState(null);
   const [filter, setFilter] = useState("");
   const [hidden, setHidden] = useState(false);
   const [autoReveal, setAutoReveal] = useState(() => saved("autoReveal", true));
@@ -393,6 +411,7 @@ function App({ chapters }) {
               const progressive = covered && autoReveal;
               const visibleWords = [];
               const descriptions = [];
+              const hasDetails = (!covered || progressive) && issueVerses.get(verseKey)?.notes.length > 0;
               const content = words.map((word, j) => {
                 if (word === null) return null;
                 const key = verseKey + ":" + (j + 1);
@@ -410,22 +429,32 @@ function App({ chapters }) {
                 if (!covered || progressive) {
                   if (issue) {
                     mark = issue;
-                    descriptions.push(wordNumber(words, j + 1) + ". kelime, " + (note ?? labels[issue]));
+                    descriptions.push(wordNumber(words, j + 1) + ". kelime, " + (masked ? labels[issue] : note ?? labels[issue]));
                   } else if (current) mark = "spoken";
                   else if (read && !masked) mark = "tracked";
                 }
                 if (covered && !masked) visibleWords.push(word);
+                const interactive = mark === "pronunciation";
+                const Word = interactive ? "button" : "span";
+                const detailLabel = interactive ? wordNumber(words, j + 1) + ". kelime · Telaffuz ayrıntısı" : undefined;
                 return (
                   <React.Fragment key={j}>
-                    <span
+                    <Word
                       className={masked ? "masked " + mark : mark}
-                      aria-hidden={masked || undefined}
+                      aria-hidden={(masked && !interactive) || undefined}
+                      aria-label={detailLabel}
+                      aria-haspopup={interactive ? "dialog" : undefined}
                       aria-current={current && !masked ? "true" : undefined}
-                      aria-description={mark ? note ?? labels[mark] : undefined}
-                      title={mark ? note ?? labels[mark] : undefined}
+                      aria-description={masked ? undefined : note ?? labels[mark]}
+                      title={detailLabel ?? labels[mark]}
+                      onClick={interactive ? (event) => {
+                        event.stopPropagation();
+                        setSelection({ surah: s, ayah: num, index: j, masked });
+                        setPanel("Telaffuz ayrıntısı");
+                      } : undefined}
                     >
                       {masked ? <span>{word}</span> : word}
-                    </span>{" "}
+                    </Word>{" "}
                   </React.Fragment>
                 );
               });
@@ -433,8 +462,8 @@ function App({ chapters }) {
                 <span
                   key={num}
                   id={"v" + num}
-                  role="button"
-                  tabIndex={0}
+                  role={hasDetails ? "group" : "button"}
+                  tabIndex={hasDetails ? -1 : 0}
                   aria-label={covered ? ["Ayet", num, ...visibleWords].join(" ") : undefined}
                   aria-description={descriptions.join(". ") || undefined}
                   className={
@@ -443,6 +472,7 @@ function App({ chapters }) {
                     (covered ? "covered" : "")
                   }
                   onKeyDown={(e) => {
+                    if (e.target.tagName === "BUTTON") return;
                     if (e.key === "Enter" || e.key === " ") {
                       e.preventDefault();
                       e.currentTarget.click();
@@ -461,7 +491,11 @@ function App({ chapters }) {
                   }}
                 >
                   {content}
-                  <b>{digits.format(num)}</b>{" "}
+                  <b
+                    role={hasDetails ? "button" : undefined}
+                    tabIndex={hasDetails ? 0 : undefined}
+                    aria-label={hasDetails ? "Ayet " + num : undefined}
+                  >{digits.format(num)}</b>{" "}
                 </span>
               );
             })}
@@ -472,7 +506,9 @@ function App({ chapters }) {
             {Object.entries(labels).filter(([mark]) =>
               mark !== "pronunciation" || pronunciationNotes.size || (busy && pronunciation)
             ).map(([mark, label]) => (
-              <span key={mark} className={mark}>{label}</span>
+              <span key={mark} className={mark}>
+                {mark === "pronunciation" ? "Ayrıntı için mor kelimeye dokunun" : label}
+              </span>
             ))}
           </div>
         )}
@@ -518,22 +554,25 @@ function App({ chapters }) {
           Tecvid ve telaffuz
         </label>
         <button
-          className="listen"
+          className={state === "loading" ? "listen loading" : "listen"}
+          aria-label={state === "loading" ? "Yükleniyor… İptal" : undefined}
+          title={state === "loading" ? "Yüklemeyi iptal et" : undefined}
           disabled={state === "closing"}
           onClick={listen}
         >
-          {busy ? <Square /> : <Mic />}
-          {state === "active"
-            ? "Durdur"
-            : state === "loading"
-              ? "İptal"
-              : busy
-                ? "Bekleyin…"
-                : "Takibi başlat"}
+          {state === "loading" ? (
+            <><LoaderCircle className="spinner" /> Yükleniyor… <X /></>
+          ) : (
+            <>
+              {busy ? <Square /> : <Mic />}
+              {state === "active" ? "Durdur" : busy ? "Bekleyin…" : "Takibi başlat"}
+            </>
+          )}
         </button>
       </div>
       <dialog
         ref={dialog}
+        aria-labelledby="panel-title"
         onCancel={() => setPanel("")}
         onClick={(e) => {
           if (e.target === dialog.current) setPanel("");
@@ -541,11 +580,19 @@ function App({ chapters }) {
       >
         <section>
           <div className="row">
-            <h2>{panel}</h2>
+            <h2 id="panel-title">{panel}</h2>
             <Icon label="Kapat" onClick={() => setPanel("")}>
               <X />
             </Icon>
           </div>
+          {panel === "Telaffuz ayrıntısı" && selection && (
+            <PronunciationDetail
+              selection={selection}
+              font={font}
+              words={displayed[selection.surah - 1][selection.ayah - 1]}
+              notes={issueVerses.get(selection.surah + ":" + selection.ayah)?.notes ?? []}
+            />
+          )}
           {panel === "Arapça yazı tipi" && (
             <>
               <div className="script-choice" role="group" aria-label="Metin stili">
@@ -589,7 +636,7 @@ function App({ chapters }) {
                 {" "}Yeşil çizgi motorun takip ettiği kelimeleri gösterir.
               </p>
               {pronunciationNotes.size > 0 && (
-                <p>Mor noktalı çizgi, telaffuzunu kontrol edebileceğiniz kelimeleri gösterir.</p>
+                <p>Olası telaffuz hatalarını aşağıda görebilir veya metindeki mor kelimeye dokunabilirsiniz.</p>
               )}
               {[...issueVerses.entries()].map(([key, { surah, ayah, notes }]) => (
                 <button className="item" key={key} onClick={() => go(surah, ayah)}>

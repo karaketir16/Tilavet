@@ -333,7 +333,7 @@ h1 {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-.verse > span { scroll-margin-block: 100px 150px; }
+.verse > span, .verse > button { scroll-margin-block: 100px 150px; }
 .spoken {
   background: #ffe29b;
   color: #163730;
@@ -345,6 +345,31 @@ h1 {
 .skipped { color: #a34a08; text-decoration: underline dashed; }
 .pronunciation { color: #7243a5; text-decoration: underline dotted; }
 .dark .pronunciation { color: #d4b1ff; }
+.verse button.pronunciation {
+  display: inline;
+  font: inherit;
+  border-radius: 5px;
+  text-underline-offset: 0.22em;
+}
+.verse button.pronunciation:is(:hover, :focus-visible) {
+  background: var(--tint);
+  outline: 2px solid currentColor;
+}
+.pronunciation-detail [lang="ar"] {
+  margin: 12px 0;
+  padding: 0.35em 12px 0;
+  font-size: 36px;
+  font-weight: 400;
+  line-height: 3;
+  text-align: center;
+  overflow-wrap: anywhere;
+  background: var(--tint);
+  border-radius: 14px;
+}
+.pronunciation-detail p:not([lang]) {
+  font-size: 17px;
+  line-height: 1.8;
+}
 .dark .tracked { color: #8cdda9; }
 .dark .incorrect { color: #ff9aa7; }
 .dark .skipped { color: #ffbc82; }
@@ -434,6 +459,21 @@ small {
 }
 .listen:not(:disabled):hover {
   background: #187667;
+}
+.listen.loading {
+  background: #ffda70;
+  color: #392d0a;
+  gap: 6px;
+  padding-inline: 16px;
+}
+.listen.loading:hover { background: #ffcf48; }
+.loading svg:last-child { width: 16px; }
+.spinner { animation: spin 0.9s linear infinite; }
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .spinner { animation: none; }
 }
 dialog {
   width: min(460px, 94%);
@@ -567,6 +607,7 @@ input {
     padding: 13px 12px;
     font-size: 13px;
   }
+  .listen.loading { gap: 4px; padding-inline: 10px; }
   .type {
     font-size: 17px;
   }
@@ -578,4 +619,5 @@ input {
     gap: 5px;
     padding-inline: 8px;
   }
+  .listen.loading { padding-inline: 6px; }
 }

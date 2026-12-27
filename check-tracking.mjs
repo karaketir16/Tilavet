@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { emptyTracking, followRecitation, indexOmissions, summarize, trackEvent } from "./tracking.js";
+import { emptyTracking, followRecitation, indexOmissions, pronunciationLabel, summarize, trackEvent } from "./tracking.js";
 
 const [a, b, c, d, e] = [[1, 1, 1], [1, 1, 2], [1, 1, 3], [1, 2, 1], [2, 1, 1]]
   .map(([surah, ayah, word]) => ({ surah, ayah, word }));
@@ -81,4 +81,19 @@ follow({ ...skip, location: a, state: "confirmed" });
 assert.equal(summarize(state, true).mistakes, 1);
 assert.equal(summarize(state, true).marks.get("1:1:1"), "skipped");
 assert.equal(summarize(state, true).pronunciationNotes.size, 0);
+const vowel = { ...note, id: "vowel", errorClass: "short_vowel", expected: "ʀaبi", observed: "ʀaبa" };
+assert.match(pronunciationLabel(vowel), /ب harfinde esre bekleniyordu, üstün algılandı/);
+assert.match(pronunciationLabel({ ...vowel, observed: "ʀaبu" }), /ötre algılandı/);
+assert.match(pronunciationLabel({ ...vowel, observed: "ʀaب" }), /esre bekleniyordu, bu ses algılanmadı/);
+assert.match(pronunciationLabel({ ...vowel, expected: "ʀaب" }), /fazladan üstün/);
+for (const observed of [undefined, "", "ʀaبi", "ʀuبa", "ʀaتi", "ʀaبī"]) {
+  assert.match(pronunciationLabel({ ...vowel, observed }), /belirlenemedi/);
+}
+assert.match(pronunciationLabel({ ...vowel, errorClass: "consonant_other", expected: "ʀaحīم", observed: "ʀaحī" }), /م sesi algılanmadı/);
+const warned = trackEvent(state, { ...vowel, location: b });
+const detail = summarize(trackEvent(warned, {
+  type: "position", state: "locked", observed: [{ word: b }],
+}), false, true);
+assert.equal(detail.pronunciationNotes.get("1:1:2"), pronunciationLabel(vowel));
+assert.equal(detail.verses.get("1:1").notes[0].note, pronunciationLabel(vowel));
 console.log("Sentetik takip olayları geçti.");

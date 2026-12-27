@@ -25,11 +25,56 @@ const pronunciationLabels = {
   consonant_shin_sin: "Mahreç (ش / س)",
 };
 
+const vowels = { a: "üstün", i: "esre", u: "ötre", ā: "uzun a", ī: "uzun i", ū: "uzun u" };
+const consonants = { "ʀ": "ر", "ɫ": "ل", "ŋ": "ن", "ɱ": "م", Q: "ق", T: "ط", B: "ب", J: "ج", D: "د" };
+
+function letter(token) {
+  return consonants[token] ?? (token && /[ء-غف-ي]/u.test(token) ? token : null);
+}
+
+// The public v6 checker sends whole phoneme strings, not an edit offset.
+// Connected and paused forms can differ too, so only describe a single edit.
+function soundChange({ expected, observed, errorClass }) {
+  if (!expected || !observed || expected === observed) return null;
+  const delta = expected.length - observed.length;
+  if (Math.abs(delta) > 1) return null;
+  let i = 0;
+  while (expected[i] === observed[i]) i++;
+  const from = delta < 0 ? "" : expected[i];
+  const to = delta > 0 ? "" : observed[i];
+  if (expected.slice(i + from.length) !== observed.slice(i + to.length)) return null;
+
+  if (errorClass.startsWith("consonant_")) {
+    const target = letter(from);
+    const heard = letter(to);
+    if (target && !to) return `${target} sesi algılanmadı.`;
+    if (heard && !from) return `Fazladan ${heard} sesi algılandı.`;
+    if (!target || !heard || target === heard) return null;
+    return `${target} bekleniyordu, ${heard} algılandı.`;
+  }
+  if (!["short_vowel", "long_vowel", "vowel_length"].includes(errorClass)) return null;
+  const edits = [from, to].filter(Boolean);
+  if (!edits.every(token => vowels[token])) return null;
+  if (errorClass === "short_vowel" && !edits.every(token => "aiu".includes(token))) return null;
+  if (errorClass !== "short_vowel" && !edits.some(token => "āīū".includes(token))) return null;
+
+  const base = letter(expected[i - 1]);
+  const where = base ? `${base} harfinde ` : "";
+  if (!from) return `${where}fazladan ${vowels[to]} algılandı.`;
+  const heard = to ? `${vowels[to]} algılandı` : "bu ses algılanmadı";
+  return `${where}${vowels[from]} bekleniyordu, ${heard}.`;
+}
+
 export function pronunciationLabel(issue) {
   if (issue.errorClass === "madd_natural" && issue.madd?.direction) {
     return issue.madd.direction === "short" ? "Med kısa kalmış olabilir" : "Med uzun sürmüş olabilir";
   }
-  return pronunciationLabels[issue.errorClass];
+  const label = pronunciationLabels[issue.errorClass];
+  if (!label) return;
+  const change = soundChange(issue);
+  if (change) return label + " · " + change;
+  if (issue.errorClass === "short_vowel") return "Hareke · Hangi harekenin değiştiği belirlenemedi.";
+  return label;
 }
 
 export function passage(reference, surah, ayah) {
@@ -136,7 +181,7 @@ function visibleIssues(tracking) {
     }
   }
   return issues.filter(issue => {
-    if (!pronunciationLabel(issue)) return true;
+    if (!pronunciationLabels[issue.errorClass]) return true;
     const key = wordKey(issue.location);
     return tracking.read.has(key) && !skipped.has(key);
   });
