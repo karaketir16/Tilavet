@@ -1,0 +1,17 @@
+.offline-panel p {
+  font-size: 13px;
+  color: var(--muted);
+  margin: 6px 0;
+}
+.offline-panel button {
+  background: var(--tint);
+  color: var(--ink);
+  margin: 6px 8px 2px 0;
+  padding: 11px;
+  font-size: 13px;
+  border-radius: 12px;
+}
+.offline-panel button svg {
+  width: 17px;
+  height: 17px;
+}

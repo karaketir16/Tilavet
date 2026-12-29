@@ -66,7 +66,7 @@ function soundChange({ expected, observed, errorClass }) {
 }
 
 function maddDetail({ id, madd }) {
-  // Tilawa 3.0's v6 verifier tests for shortening only. Its pronunciation
+  // Tilawa's v6 verifier tests for shortening only. Its pronunciation
   // events omit MaddDetail, so they support a warning but no haraka count.
   const direction = !madd && id?.startsWith("v6-pron-") ? "short" : madd?.direction;
   if (direction !== "short" && direction !== "long") {
@@ -95,8 +95,8 @@ export function pronunciationLabel(issue) {
   return label;
 }
 
-export function passage(reference, surah, ayah) {
-  const toAyah = reference.packedAyahs.findLast(([s]) => s === surah)[1];
+export function passage(reference, surah, ayah, end) {
+  const toAyah = end ?? reference.packedAyahs.findLast(([s]) => s === surah)[1];
   return { surah, fromAyah: ayah, toAyah };
 }
 
@@ -138,17 +138,23 @@ export function emptyTracking() {
   return { current: null, pendingKey: null, read: new Set(), issues: new Map() };
 }
 
-export function followRecitation(reference, surah, update) {
+export function followRecitation(reference, surah, update, range) {
   const locations = indexOmissions(reference);
+  const inside = word => !range || (word.surah === surah &&
+    word.ayah >= range.fromAyah && word.ayah <= range.toAyah);
   let tracking = emptyTracking();
   let started = false;
   return (event) => {
     if (event.type === "position") {
-      if (lockedWord(event)?.surah === surah) started = true;
+      const word = lockedWord(event);
+      if (word && !inside(word)) event = { ...event, observed: [] };
+      else if (word?.surah === surah) started = true;
       if (!started) return;
     } else if (event.type === "checker") {
       if (!started && event.location.surah !== surah) return;
-      event = { ...event, locations: locations(event) };
+      const affected = locations(event).filter(inside);
+      if (!affected.length && !tracking.issues.has(event.id)) return;
+      event = { ...event, locations: affected };
     } else {
       return;
     }
@@ -172,19 +178,24 @@ export function trackEvent(state, event) {
   if (event.type !== "position") return state;
   const current = lockedWord(event);
   // A matched span can contain skipped or disputed words. Only mark observed heads.
-  const read = new Set(state.read);
+  let read = state.read;
   let pendingKey = state.pendingKey;
   if (current) {
     const key = wordKey(current);
     // A lock can point to the next expected word before the checker notices a gap.
     if (key !== pendingKey) pendingKey = read.has(key) ? null : key;
-    read.add(key);
+    if (!read.has(key)) read = new Set(read).add(key);
   }
   for (const word of event.withdrawn ?? []) {
     const key = wordKey(word);
-    read.delete(key);
+    if (read.has(key)) {
+      if (read === state.read) read = new Set(read);
+      read.delete(key);
+    }
     if (key === pendingKey) pendingKey = null;
   }
+  if (read === state.read && pendingKey === state.pendingKey &&
+      (current && state.current ? wordKey(current) === wordKey(state.current) : current === state.current)) return state;
   return { ...state, current, pendingKey, read };
 }
 

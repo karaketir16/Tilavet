@@ -168,7 +168,7 @@ main {
 .tools svg {
   width: 17px;
 }
-select {
+.picker select {
   position: absolute;
   inset: 0;
   opacity: 0;
@@ -423,7 +423,7 @@ footer button {
   bottom: 24px;
   left: 50%;
   transform: translateX(-50%);
-  width: min(650px, 94%);
+  width: min(734px, 96%);
   justify-content: space-between;
   padding: 15px 18px 15px 24px;
   gap: 12px;
@@ -528,7 +528,62 @@ input {
   background: none;
   color: inherit;
 }
-@media (max-width: 650px) {
+.study-bar, .range-fields {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+.study-bar {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--edge);
+}
+.study-bar button {
+  padding: 8px 12px;
+  border-radius: 10px;
+  font-size: 14px;
+}
+.study-bar svg, .saving svg { width: 17px; height: 17px; }
+.saving { display: flex; align-items: center; gap: 4px; }
+.recording { color: #b12236; }
+.dark .recording { color: #ff9aa7; }
+.summary meter {
+  flex: none;
+  width: 48px;
+  height: 16px;
+  accent-color: #126254;
+}
+.hint-word { background: var(--tint); color: var(--gold); }
+.prompted {
+  background: #fff0c8;
+  color: #553a14;
+  border-radius: 6px;
+}
+.range-fields label { flex: 1; font-size: 14px; }
+.range-fields select {
+  display: block;
+  width: 100%;
+  background: var(--bg);
+  border: 1px solid var(--edge);
+  padding: 10px;
+  border-radius: 10px;
+  margin-top: 6px;
+}
+.apply-range {
+  width: 100%;
+  border-radius: 12px;
+  min-height: 44px;
+  color: white;
+  background: #126254;
+}
+.apply-range:not(:disabled):hover { background: #187667; }
+.item > svg:last-child { margin-left: auto; }
+.item { text-align: left; }
+.saver { padding: 16px 10px; }
+.saver small { line-height: 1.6; }
+.hint button { text-decoration: underline; }
+.dock { padding-bottom: max(12px, env(safe-area-inset-bottom)); }
+@media (max-width: 740px) {
   .bar {
     height: 112px;
     align-items: flex-start;
@@ -547,6 +602,10 @@ input {
   .tools {
     gap: 0;
   }
+  .actions .icon { width: 36px; }
+  .study-bar { gap: 4px; }
+  .study-bar button { font-size: 12px; padding-inline: 6px; gap: 5px; }
+  .study-bar svg { width: 15px; }
   main {
     padding: 0 12px;
   }
@@ -586,7 +645,14 @@ input {
   }
   .summary {
     grid-column: 1 / -1;
+    gap: 8px;
+    padding-right: 4px;
   }
+  .dock:has(.hint-word) .summary { padding-right: 40px; min-height: 36px; }
+  .dock .hint-word { position: absolute; right: 10px; top: 7px; width: 38px; height: 38px; }
+  .summary meter { width: 32px; }
+  .app { padding-bottom: 192px; }
+  .verse, .verse > span, .verse > button { scroll-margin-bottom: 190px; }
   .summary > div {
     display: flex;
     flex-wrap: wrap;
@@ -615,6 +681,13 @@ input {
   .memory-options { font-size: 13px; }
 }
 @media (max-width: 340px) {
+  .actions .icon { width: 32px; }
+  .bar { padding-inline: 11px; }
+  .tools .icon { width: 25px; }
+  .tools .picker { padding-inline: 5px; font-size: 12px; }
+  .tools label.picker { white-space: nowrap; flex-shrink: 0; }
+  .study-bar button { padding-inline: 3px; }
+  .study-bar svg { display: none; }
   .listen {
     gap: 5px;
     padding-inline: 8px;

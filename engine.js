@@ -1,10 +1,32 @@
-import runtimeModule from "onnxruntime-web/ort-wasm-simd-threaded.jsep.mjs?url";
-import runtimeBinary from "onnxruntime-web/ort-wasm-simd-threaded.jsep.wasm?url";
-import { createTilawa, prepareMicrophone } from "@tilawa/core/web";
+import runtimeModule from "onnxruntime-web/ort-wasm-simd-threaded.mjs?url";
+import runtimeBinary from "onnxruntime-web/ort-wasm-simd-threaded.wasm?url";
 import { followRecitation, passage, summarize } from "./tracking";
 
+// Adapted from Tilawa's prepareMicrophone (MIT). Keep both requests inside the
+// user gesture on Safari while loading the much larger SDK only after consent.
+function prepareMicrophone() {
+  if (!globalThis.isSecureContext) throw new Error("HTTPS", { cause: "insecure" });
+  const devices = navigator.mediaDevices;
+  if (!devices?.getUserMedia) throw new Error("Mikrofon desteklenmiyor.");
+  const context = new AudioContext();
+  void context.resume().catch(() => {});
+  const stream = devices.getUserMedia({
+    audio: { channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+  });
+  let released = false;
+  return {
+    context, stream,
+    release() {
+      if (released) return;
+      released = true;
+      stream.then(s => s.getTracks().forEach(track => track.stop()), () => {});
+      void context.close().catch(() => {});
+    },
+  };
+}
+
 function microphoneMessage(error) {
-  if (error?.reason === "insecure-context") {
+  if (error?.cause === "insecure" || error?.reason === "insecure-context") {
     return "Mikrofon için HTTPS veya localhost gerekli.";
   }
   if (error?.reason === "denied" || error?.name === "NotAllowedError") {
@@ -17,6 +39,11 @@ export async function start({
   signal = new AbortController().signal,
   surah,
   ayah,
+  range,
+  saving = false,
+  onLevel,
+  onStream,
+  onIdle,
   pronunciation = false,
   onProgress,
   onUpdate,
@@ -29,10 +56,12 @@ export async function start({
   let mic;
   let unsubscribe;
   let stopping;
+  let idleCheck;
   let stage = "microphone";
 
   const stop = async () => {
     stopping ??= (async () => {
+      clearInterval(idleCheck);
       try {
         if (mic) await mic.stop();
         else prepared?.release();
@@ -55,12 +84,14 @@ export async function start({
         reject(signal.reason);
       }, { once: true });
     });
-    await Promise.race([prepared.stream, cancelled]);
+    const stream = await Promise.race([prepared.stream, cancelled]);
     signal.throwIfAborted();
 
     stage = "model";
     onProgress?.("Tilavet modeli yükleniyor…");
-    const { default: reference } = await import("@tilawa/core/assets/ref-v6-45.json");
+    const [{ createTilawa }, { default: reference }] = await Promise.all([
+      import("@tilawa/core/web"), import("@tilawa/core/assets/ref-v6-45.json"),
+    ]);
     signal.throwIfAborted();
     tilawa = await createTilawa({
       signal,
@@ -70,16 +101,15 @@ export async function start({
         mjs: new URL(runtimeModule, location.href).href,
         wasm: new URL(runtimeBinary, location.href).href,
       },
-      onProgress: ({ fraction }) => {
-        onProgress?.(
-          `Tilavet dosyaları yükleniyor (%${Math.round(fraction * 100)})…`,
-        );
+      onProgress: ({ stage, fraction }) => {
+        onProgress?.(stage === "warmup" ? "Ses motoru hazırlanıyor…" :
+          `Tilavet dosyaları yükleniyor (%${Math.round(fraction * 100)})…`);
       },
     });
 
     signal.throwIfAborted();
     stage = "passage";
-    const session = tilawa.startMemorization(passage(reference, surah, ayah), {
+    const session = tilawa.startMemorization(passage(reference, surah, ayah, range?.toAyah), {
       pronunciation,
     });
     unsubscribe = session.subscribe(followRecitation(reference, surah, (tracking, event) => {
@@ -88,14 +118,29 @@ export async function start({
       if (onUpdate && tracking.current) {
         onUpdate({ ...tracking.current, mistakes: summarize(tracking, true).mistakes });
       }
-    }));
+    }, range));
 
     stage = "microphone";
+    let lastSound = performance.now();
+    let lastLevel = 0;
     mic = await tilawa.listen(session, {
       prepared,
+      vad: saving,
+      onLevel(db) {
+        const now = performance.now();
+        if (db > -48) lastSound = now;
+        if (now - lastLevel >= 100) {
+          onLevel?.(Math.max(0, Math.min(1, (db + 60) / 50)));
+          lastLevel = now;
+        }
+      },
       onError: () => onError?.("Mikrofon sesi işlenemedi."),
     });
     signal.throwIfAborted();
+    if (saving && onIdle) idleCheck = setInterval(() => {
+      if (performance.now() - lastSound >= 180000) onIdle();
+    }, 5000);
+    onStream?.(stream);
     onProgress?.("Dinleniyor…");
     return {
       stop: async () => {

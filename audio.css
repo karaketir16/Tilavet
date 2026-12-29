@@ -1,0 +1,37 @@
+.voice-panel {
+  margin-top: 12px;
+  font-size: 14px;
+}
+.voice-box {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  padding: 14px 0;
+  border-top: 1px solid var(--edge);
+}
+.voice-box strong {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.voice-box small {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--muted);
+}
+.voice-box audio {
+  width: 100%;
+  margin-top: 6px;
+  height: 46px;
+}
+.voice-box .voice-action {
+  justify-self: start;
+  padding: 8px 10px;
+  border-radius: 12px;
+  font-size: 13px;
+}
+.voice-action svg {
+  height: 16px;
+  width: 16px;
+}

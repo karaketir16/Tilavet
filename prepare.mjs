@@ -31,4 +31,4 @@ for (const name of Object.keys(
   if (license)
     notices.push(name + "\n" + fs.readFileSync(name + "/" + license, "utf8"));
 }
-fs.writeFileSync("public/notices.txt", notices.join("\n\n"));
+fs.writeFileSync("public/notices.txt", notices.join("\n\n").replace(/[ \t]+(?=\r?$)/gm, ""));

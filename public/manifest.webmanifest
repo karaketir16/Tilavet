@@ -1,0 +1,15 @@
+{
+  "id": "./",
+  "name": "Tilavet · Kur’an Okuma ve Ezber",
+  "short_name": "Tilavet",
+  "lang": "tr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f6f5ef",
+  "theme_color": "#126052",
+  "icons": [
+    { "src": "./tilavet-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "./tilavet-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

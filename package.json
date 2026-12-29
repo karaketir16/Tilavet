@@ -5,7 +5,7 @@
     "@fontsource/eb-garamond": "^6.0.1",
     "@fontsource/noto-naskh-arabic": "^6.0.0",
     "@fontsource/scheherazade-new": "^6.0.0",
-    "@tilawa/core": "^3.0.0",
+    "@tilawa/core": "3.1.0",
     "lucide-react": "^1.96.0",
     "onnxruntime-web": "^1.31.1",
     "react": "^19.3.1",
@@ -20,7 +20,7 @@
   "type": "module",
   "license": "MIT",
   "scripts": {
-    "test": "node check-tracking.mjs && node check-imla.mjs",
+    "test": "node check-tracking.mjs && node check-imla.mjs && node check-practice.mjs && node check-recording.mjs",
     "test:audio": "node check-audio.mjs",
     "build": "vite build",
     "dev": "vite",

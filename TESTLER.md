@@ -4,12 +4,16 @@
 
 ## Kıraat kayıtları
 
-İki özgün Fâtiha kaydının sahipleri çalışmalarını [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) ile paylaşmıştır. Test kayıtlarını yerel bir klasörde tutun. Test betiği kaynak sürümlerini SHA-256 ile doğrular. Sesler uygulamaya dahil edilmez.
+İki özgün Fâtiha kaydının sahipleri çalışmalarını [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) ile paylaşmıştır. Test kayıtlarını yerel bir klasörde tutun. Test betiği kaynak sürümlerini SHA-256 ile doğrular. Uygulamadaki örnek Fâtiha, Azeez’in kaydından üretilen ayrı bir mono kopyadır.
 
 - Aaqib Azeez (Atcovi), 4 Eylül 2026, Hafs murattal. [Kaynak ve lisans](https://commons.wikimedia.org/wiki/File:Chapter_1,_Al-Fatiha_(Murattal)_-_Recitation_of_the_Holy_Qur%27an.mp3) · [MP3](https://upload.wikimedia.org/wikipedia/commons/5/5f/Chapter_1%2C_Al-Fatiha_%28Murattal%29_-_Recitation_of_the_Holy_Qur%27an.mp3)
 - Ibrahimmusa4, 8 Kasım 2024. [Kaynak ve lisans](https://commons.wikimedia.org/wiki/File:AlF%C4%81tihatulKit%C4%81b.ogg) · [Ogg](https://upload.wikimedia.org/wikipedia/commons/6/6d/AlF%C4%81tihatulKit%C4%81b.ogg)
 
 ## Tekrarlama
+
+29 Aralık 2026’da Tilawa 3.1.0 ile altı deneme tecvid açıkken tekrarlandı. Aşağıdaki kelime kapsamları ve ilk kilit süreleri korundu. Her iki yapay atlama bulundu. Ayet kesintisinde 3. ayetin ikinci kelimesinde ek bir olası harf uyarısı oluştu. Bu denemeler tecvid doğruluğunu ölçmez.
+
+Üretim derlemesinde `node check-offline.mjs http://localhost:4271/Tilavet/ --models` önce paketleri indirir, sonra ağı keserek üç yazımı ve sanal mikrofonla takibi dener. `node check-recording.mjs --licenses` örnek kayıtların Wikimedia lisanslarını çevrimiçi denetler. `npm test` çevrimdışı çalışır.
 
 Node.js 24 veya üzeri ve FFmpeg ile çalıştırın. İki özgün dosyanın yollarını sırasıyla verin. Motor ilk çalıştırmada model dosyalarını indirir. Ses cihazda işlenir, telemetri kapalıdır.
 

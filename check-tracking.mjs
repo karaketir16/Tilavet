@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { emptyTracking, followRecitation, indexOmissions, pronunciationLabel, summarize, trackEvent } from "./tracking.js";
+import { emptyTracking, followRecitation, indexOmissions, passage as makePassage, pronunciationLabel, summarize, trackEvent } from "./tracking.js";
 
 const [a, b, c, d, e] = [[1, 1, 1], [1, 1, 2], [1, 1, 3], [1, 2, 1], [2, 1, 1]]
   .map(([surah, ayah, word]) => ({ surah, ayah, word }));
@@ -106,4 +106,15 @@ const detail = summarize(trackEvent(warned, {
 }), false, true);
 assert.equal(detail.pronunciationNotes.get("1:1:2"), pronunciationLabel(vowel));
 assert.equal(detail.verses.get("1:1").notes[0].note, pronunciationLabel(vowel));
+const range = { fromAyah: 2, toAyah: 2 };
+const reference = { packedAyahs: [[1, 1, [0, 1, 2]], [1, 2, [3]], [1, 3, [4]]],
+  dict: ["a", "b", "c", "d", "e"].map(p => ["", p]) };
+assert.equal(makePassage(reference, 1, 2).toAyah, 3);
+assert.equal(makePassage(reference, 1, 2, 2).toAyah, 2);
+let limited = emptyTracking();
+const receive = followRecitation(reference, 1, next => { limited = next; }, range);
+for (const word of [a, d, e]) receive({ type: "position", state: "locked", observed: [{ word }] });
+assert.deepEqual([...limited.read], ["1:2:1"]);
+receive({ ...passage, state: "confirmed" });
+assert.deepEqual([...summarize(limited, false).verses.keys()], ["1:2"]);
 console.log("Sentetik takip olayları geçti.");

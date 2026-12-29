@@ -15,9 +15,10 @@ try {
   page.setDefaultTimeout(9000);
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
-  page.on("requestfailed", (r) =>
-    console.log(r.url().slice(0, 95), r.failure()),
-  );
+  page.on("requestfailed", r => {
+    if (r.url().startsWith("blob:") && r.failure()?.errorText === "net::ERR_ABORTED") return;
+    console.log(r.url().slice(0, 95), r.failure());
+  });
   page.on("response", (response) => {
     if (response.status() >= 400 && !response.url().endsWith("/favicon.ico")) {
       errors.push(response.status() + " " + response.url());
@@ -25,11 +26,14 @@ try {
   });
   await page.goto(process.argv[2] || "http://localhost:4271/Tilavet/");
   await page.waitForSelector("#v7");
+  const resources = await page.evaluate(() => performance.getEntriesByType("resource").map(r => r.name));
+  assert.ok(resources.some(name => name.endsWith("/turkiye.json")));
+  assert.ok(!resources.some(name => /quran\.json$|\.wasm$|\/web-[\w-]+\.js$|\.onnx$/.test(name)));
   const typography = page.getByLabel("Arapça yazı tipi", { exact: true });
   assert.equal(await typography.getAttribute("title"), "Amiri · Türkiye İmlâsı");
   assert.equal(await page.locator("#v1 > span").last().textContent(), "الرَّحِيمِ");
   assert.ok(await page.locator(".verses").evaluate(el => getComputedStyle(el).fontFamily.startsWith("Amiri")));
-  for (const width of [1280, 375]) {
+  for (const width of [1280, 320, 375]) {
     await page.setViewportSize({ width, height: 850 });
     await page.evaluate(() => document.fonts.ready);
     assert(
@@ -42,6 +46,7 @@ try {
   await typography.click();
   await page.getByRole("button", { name: "Osmanî" }).click();
   await page.getByRole("button", { name: "Kapat" }).click();
+  await page.waitForSelector("#v7");
   const original = await page.locator(".verses").textContent();
   const pronunciation = page.getByLabel("Tecvid ve telaffuz", { exact: true });
   assert.equal(await pronunciation.isChecked(), false);
@@ -70,6 +75,7 @@ try {
   await typography.click();
   await page.getByRole("button", { name: "Osmanî" }).click();
   await page.getByRole("button", { name: "Kapat" }).click();
+  await page.waitForSelector("#v7");
   assert.equal(await page.locator(".verses").textContent(), original);
   await typography.click();
   await page.getByRole("button", { name: "Sade (İmlâî)" }).click();
@@ -140,6 +146,38 @@ try {
   await page.screenshot({
     path: (process.env.TEMP || "/tmp") + "/tilavet-check.png",
   });
+  const button = name => page.getByRole("button", { name, exact: true });
+  await button("Ayet aralığı").click();
+  await page.getByLabel("Son ayet").selectOption("3");
+  await button("Ezberde çalış").click();
+  assert.equal(await page.locator(".verse").count(), 2);
+  assert.equal(await page.locator("#v1").count(), 0);
+  await button("Kelime ipucu").click();
+  assert.equal(await page.locator("#v2 .prompted").count(), 1);
+  const first = await page.locator(".prompted").textContent();
+  await button("Kelime ipucu").click();
+  assert.notEqual(await page.locator(".prompted").textContent(), first);
+  await page.locator(".study-bar button").first().click();
+  await button("Aralığı kaldır").click();
+  assert.equal(await page.locator(".verse").count(), 7);
+  await button("Ezber planı").click();
+  await page.getByTitle("Hedefi değiştir").click();
+  await page.getByLabel("Günlük ayet hedefi").fill("7");
+  await button("Hedefi kaydet").click();
+  await button("Kapat").click();
+  await button("Araçlar").click();
+  await page.getByLabel("Kaynak tasarrufu").check();
+  await button("Kapat").click();
+  await page.reload();
+  await page.waitForSelector("#v7");
+  await page.locator(".saving").waitFor();
+  await button("Ezber planı").click();
+  await page.getByText("0 / 7 ayet").waitFor();
+  await button("Kapat").click();
+  await button("Ses").click();
+  await page.getByLabel("Örnek okuyuş", { exact: true }).waitFor();
+  if (process.argv.includes("--mic")) await page.getByLabel("Sonraki takipte sesimi kaydet").check();
+  await button("Kapat").click();
   console.log("Arayüz geçti");
   if (process.argv.includes("--mic")) {
     await page.locator("select").selectOption("1");
@@ -161,6 +199,8 @@ try {
     console.log(await page.locator("[role=status]").innerText());
     assert.ok(await pronunciation.isDisabled());
     assert.equal(await page.locator(".listen").innerText(), "Durdur");
+    await page.locator("meter").waitFor();
+    await page.locator(".recording").waitFor();
     if (wav) {
       await page.waitForSelector(".verse .masked.spoken", { timeout: 40000 });
       await page.waitForSelector(".verse .tracked", { timeout: 15000 });
@@ -197,10 +237,16 @@ try {
     }
     await page.locator(".review").click();
     await page.getByRole("heading", { name: "Oturum özeti" }).waitFor();
+    await page.getByLabel("Son kaydım", { exact: true }).waitFor();
+    await button("Kaydı sil").click();
+    assert.equal(await page.locator("dialog audio").count(), 0);
     assert.ok(await pronunciation.isEnabled());
     console.log("Telaffuz notları", await page.locator(".review-verse small").allTextContents());
     if (process.argv.includes("--skip")) {
       await page.getByText("4. ayete dön", { exact: false }).click();
+      await button("Ezber planı").click();
+      await page.locator(".practice-entry").filter({ hasText: "Atlama" }).first().waitFor();
+      await button("Kapat").click();
       assert.equal(await page.locator("select").inputValue(), "4");
       assert.equal(await page.locator("#v4 .skipped").count(), 3);
       assert.equal(await page.locator("#v4").getAttribute("aria-label"), "Ayet 4");

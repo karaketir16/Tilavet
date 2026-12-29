@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   BookOpen,
@@ -19,6 +19,14 @@ import {
   Minus,
   Plus,
   AudioLines,
+  SlidersHorizontal,
+  ListChecks,
+  CalendarDays,
+  Headphones,
+  Download,
+  Leaf,
+  Lightbulb,
+  RotateCcw,
 } from "lucide-react";
 import "@fontsource-variable/manrope";
 import "@fontsource/amiri/arabic-400.css";
@@ -27,6 +35,10 @@ import "@fontsource/noto-naskh-arabic/arabic-400.css";
 import "@fontsource/eb-garamond/latin-500.css";
 import "@fontsource/eb-garamond/latin-ext-500.css";
 import { start } from "./engine";
+import { OfflinePanel } from "./offline";
+import { PracticePanel } from "./practice.jsx";
+import { savePractice } from "./practice.js";
+import { useRecitationAudio } from "./audio.jsx";
 import { imlaChapters, turkiyeChapters, wordNumber } from "./imla";
 import { emptyTracking, lockedWord, summarize, wordKey } from "./tracking";
 import names from "./names";
@@ -53,7 +65,8 @@ const normalize = (text) =>
 const digits = new Intl.NumberFormat("ar-EG");
 const fonts = ["Amiri", "Scheherazade New", "Noto Naskh Arabic"];
 const scripts = {
-  uthmani: { name: "Osmanî", description: "Osmanî yazım · Tanzil Uthmani" },
+  uthmani: { name: "Osmanî", description: "Osmanî yazım · Tanzil Uthmani",
+    file: "./quran.json", parse: source => JSON.parse(source).chapters },
   simple: {
     name: "Sade",
     description: "Harekeli imlâî yazım · Tanzil Simple Plain",
@@ -97,7 +110,139 @@ function PronunciationDetail({ selection, words, notes, font }) {
   );
 }
 
-function App({ chapters }) {
+const noWords = [];
+const noMarks = new Map();
+const Verse = React.memo(function Verse({
+  s, num, words, verseKey, busy, hidden, autoReveal, chosen, covered, hint, read: seen, currentKey,
+  marks, concealed, pronunciationNotes, hasNotes, setPlace, setPanel, setSelection, setRevealed, hints,
+}) {
+    const progressive = covered && autoReveal;
+    const visibleWords = [];
+    const descriptions = [];
+    const hasDetails = (!covered || progressive) && hasNotes;
+    const content = words.map((word, j) => {
+      if (word === null) return null;
+      const key = verseKey + ":" + (j + 1);
+      const endKey = words[j + 1] === null ? verseKey + ":" + (j + 2) : key;
+      const current = key === currentKey || endKey === currentKey;
+      const read = seen.includes(j + 1) && (endKey === key || seen.includes(j + 2));
+      const masked = key !== hint && covered && (!progressive || !read || concealed.has(key) || concealed.has(endKey));
+      const firstMark = marks.get(key);
+      const secondMark = marks.get(endKey);
+      const issue = firstMark === "pronunciation" ? secondMark ?? firstMark : firstMark ?? secondMark;
+      const note = issue === "pronunciation"
+        ? pronunciationNotes.get(key) ?? pronunciationNotes.get(endKey)
+        : undefined;
+      let mark = "";
+      if (!covered || progressive) {
+        if (issue) {
+          mark = issue;
+          descriptions.push(wordNumber(words, j + 1) + ". kelime, " + (masked ? labels[issue] : note ?? labels[issue]));
+        } else if (current) mark = "spoken";
+        else if (read && !masked) mark = "tracked";
+      }
+      if (covered && !masked) visibleWords.push(word);
+      const interactive = mark === "pronunciation";
+      const Word = interactive ? "button" : "span";
+      const detailLabel = interactive ? wordNumber(words, j + 1) + ". kelime · Telaffuz ayrıntısı" : undefined;
+      return (
+        <React.Fragment key={j}>
+          <Word
+            className={masked ? "masked " + mark : key === hint ? "prompted" : mark}
+            aria-hidden={(masked && !interactive) || undefined}
+            aria-label={detailLabel}
+            aria-haspopup={interactive ? "dialog" : undefined}
+            aria-current={current && !masked ? "true" : undefined}
+            aria-description={masked ? undefined : note ?? labels[mark]}
+            title={detailLabel ?? labels[mark]}
+            onClick={interactive ? (event) => {
+              event.stopPropagation();
+              setSelection({ surah: s, ayah: num, index: j, masked });
+              setPanel("Telaffuz ayrıntısı");
+            } : undefined}
+          >
+            {masked ? <span>{word}</span> : word}
+          </Word>{" "}
+        </React.Fragment>
+      );
+    });
+    return (
+      <span
+        key={num}
+        id={"v" + num}
+        role={hasDetails ? "group" : "button"}
+        tabIndex={hasDetails ? -1 : 0}
+        aria-label={covered ? ["Ayet", num, ...visibleWords].join(" ") : undefined}
+        aria-description={descriptions.join(". ") || undefined}
+        className={
+          "verse " +
+          (chosen ? "chosen " : "") +
+          (covered ? "covered" : "")
+        }
+        onKeyDown={(e) => {
+          if (e.target.tagName === "BUTTON") return;
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            e.currentTarget.click();
+          }
+        }}
+        onClick={() => {
+          if (hidden) {
+            if (covered) hints.current.add(verseKey);
+            setRevealed(prev => covered ? [...prev, verseKey] : prev.filter(v => v !== verseKey));
+          }
+          if (!busy) {
+            setPlace([s, num]);
+          }
+        }}
+      >
+        {content}
+        <b
+          role={hasDetails ? "button" : undefined}
+          tabIndex={hasDetails ? 0 : undefined}
+          aria-label={hasDetails ? "Ayet " + num : undefined}
+        >{digits.format(num)}</b>{" "}
+      </span>
+    );
+}, (prev, next) => Object.keys(next).every(key => {
+  if (next[key] === prev[key]) return true;
+  return key === "read" && prev.read.length === next.read.length &&
+    prev.read.every((word, i) => word === next.read[i]);
+}));
+
+const lengths = __VERSE_LENGTHS__;
+const chapters = lengths.map(c => c.map(length => ({ length })));
+
+function RangeForm({ surah, from, to, onPractice, clear }) {
+  const [first, setFirst] = useState(from);
+  const [last, setLast] = useState(to);
+  const count = lengths[surah - 1].length;
+  return (
+    <>
+      <p>{names[surah - 1]} · {count} ayet</p>
+      <div className="range-fields">
+        <label>İlk ayet
+          <select value={first} onChange={e => {
+            setFirst(+e.target.value);
+            setLast(Math.max(+e.target.value, last));
+          }}>
+            {chapters[surah - 1].map((_, i) => <option key={i}>{i + 1}</option>)}
+          </select>
+        </label>
+        <label>Son ayet
+          <select value={last} onChange={e => setLast(+e.target.value)}>
+            {chapters[surah - 1].slice(first - 1).map((_, i) => <option key={i}>{first + i}</option>)}
+          </select>
+        </label>
+      </div>
+      <p>Yalnızca seçtiğiniz ayetler gösterilir. Okumayı bitirdiğinizde Durdur’a dokunun.</p>
+      <button className="apply-range" onClick={() => onPractice(surah, first, last)}>Ezberde çalış</button>
+      {clear && <button className="item" onClick={clear}>Aralığı kaldır</button>}
+    </>
+  );
+}
+
+function App() {
   const [[s, a], setPlace] = useState(() => saved("place", [1, 1]));
   const [panel, setPanel] = useState("");
   const [selection, setSelection] = useState(null);
@@ -113,7 +258,14 @@ function App({ chapters }) {
     if (typeof legacyBasic === "boolean") return legacyBasic ? "simple" : "uthmani";
     return "turkiye";
   });
-  const [texts, setTexts] = useState({ uthmani: chapters });
+  const [texts, setTexts] = useState({});
+  const [range, setRange] = useState(null);
+  const [hint, setHint] = useState(null);
+  const hints = useRef(new Set());
+  const [saving, setSaving] = useState(() => saved("saving", false));
+  const meter = useRef(null);
+  const latest = useRef(null);
+  const run = useRef(null);
   const [scriptError, setScriptError] = useState("");
   const [revealed, setRevealed] = useState([]);
   const [dark, setDark] = useState(() => saved("dark", false));
@@ -125,7 +277,18 @@ function App({ chapters }) {
   const [finished, setFinished] = useState(false);
   const position = state === "active" ? tracking.current : null;
   const { marks, verses: issueVerses, mistakes, tracked, concealed, pronunciationNotes } =
-    summarize(tracking, state === "active", finished);
+    useMemo(() => summarize(tracking, state === "active", finished), [tracking, state, finished]);
+  const readByVerse = useMemo(() => {
+    const grouped = new Map();
+    for (const key of tracking.read) {
+      const index = key.lastIndexOf(":");
+      const verse = key.slice(0, index);
+      if (!grouped.has(verse)) grouped.set(verse, []);
+      grouped.get(verse).push(+key.slice(index + 1));
+    }
+    return grouped;
+  }, [tracking.read]);
+  const warnings = new Set([...marks.keys(), ...concealed].map(key => key.slice(0, key.lastIndexOf(":"))));
   const currentKey = position && wordKey(position);
   const session = useRef(null);
   const pending = useRef(null);
@@ -137,8 +300,9 @@ function App({ chapters }) {
   const key = s + ":" + a;
   const marked = stars.includes(key);
   const busy = state !== "idle";
+  const audio = useRecitationAudio({ busy, surah: s, ayah: a });
   useEffect(() => {
-    if (!loadingText) {
+    if (!loadingText || scriptError === "uthmani") {
       if (!scriptError) remember("script", script);
       return;
     }
@@ -156,23 +320,32 @@ function App({ chapters }) {
       .catch(() => {
         if (controller.signal.aborted) return;
         setScript("uthmani");
-        setScriptError(textStyle.name + " yüklenemedi. Osmanî metin gösteriliyor.");
+        setScriptError(script);
       });
     return () => controller.abort();
-  }, [script, textStyle, loadingText, chapters, scriptError]);
+  }, [script, textStyle, loadingText, scriptError]);
   useEffect(() => {
     remember("place", [s, a]);
     if (a === 1) window.scrollTo(0, 0);
     else document.getElementById("v" + a)?.scrollIntoView({ block: "center" });
   }, [s, a, displayed]);
   useEffect(() => {
-    if (panel) dialog.current.showModal();
+    if (panel) {
+      dialog.current.showModal();
+      dialog.current.scrollTop = 0;
+    }
     else dialog.current.close();
   }, [panel]);
   useEffect(() => {
     if (position)
       document.querySelector(".verse .spoken")?.scrollIntoView({ block: "nearest" });
-  }, [position]);
+  }, [currentKey]);
+  useEffect(() => {
+    if (!hint) return;
+    document.querySelector(".prompted")?.scrollIntoView({ block: "nearest" });
+    const timer = setTimeout(() => setHint(null), 4500);
+    return () => clearTimeout(timer);
+  }, [hint]);
   function go(surah, ayah = 1) {
     if (panel === "Oturum özeti") {
       requestAnimationFrame(() => {
@@ -181,16 +354,75 @@ function App({ chapters }) {
         target?.scrollIntoView({ block: "center" });
       });
     }
+    setHint(null);
+    setRange(null);
     setPlace([surah, ayah]);
     setPanel("");
     setFilter("");
     setStatus("");
     setRevealed([]);
   }
+  function practice(surah, fromAyah, toAyah) {
+    go(surah, fromAyah);
+    setRange({ fromAyah, toAyah });
+    setHidden(true);
+    setFinished(false);
+    setTracking(emptyTracking());
+    window.scrollTo(0, 0);
+  }
+  function showHint() {
+    let num = position?.ayah ?? a;
+    let word = position?.word ?? 1;
+    if (hint) {
+      const [, priorAyah, priorWord] = hint.split(":").map(Number);
+      if (priorAyah > num || (priorAyah === num && priorWord >= word)) {
+        num = priorAyah;
+        word = priorWord + (verses[num - 1][priorWord] === null ? 2 : 1);
+      }
+    }
+    const end = range?.toAyah ?? verses.length;
+    while (num <= end) {
+      const words = verses[num - 1];
+      const verseKey = s + ":" + num;
+      if (words[word - 1] === null) word--;
+      if (!revealed.includes(verseKey)) {
+        for (; word <= words.length; word++) {
+          const key = verseKey + ":" + word;
+          if (!words[word - 1]) continue;
+          if (autoReveal && tracking.read.has(key) && !concealed.has(key) &&
+              (words[word] !== null || tracking.read.has(verseKey + ":" + (word + 1)))) continue;
+          hints.current.add(verseKey);
+          setHint(key);
+          return;
+        }
+      }
+      num++;
+      word = 1;
+    }
+  }
   function toggleStar() {
     const next = marked ? stars.filter((v) => v !== key) : [key, ...stars];
     remember("stars", next);
     setStars(next);
+  }
+  async function finish(reason = "") {
+    const active = session.current;
+    if (!active) return;
+    session.current = null;
+    setState("closing");
+    try {
+      try { await audio.stopRecording(); } catch { /* Always release the microphone. */ }
+      await active.stop();
+      const final = latest.current;
+      savePractice({ ...run.current, tracking: final, summary: summarize(final, false, true), hints: hints.current });
+      setFinished(true);
+      setStatus(reason);
+    } catch {
+      setStatus("Takip kapatılamadı. Sayfayı yenileyin.");
+    } finally {
+      setState("idle");
+      setHint(null);
+    }
   }
   async function listen() {
     if (state === "loading") {
@@ -198,19 +430,15 @@ function App({ chapters }) {
       setState("closing");
       return;
     }
-    if (session.current) {
-      setState("closing");
-      try {
-        await session.current.stop();
-        setFinished(true);
-      } catch {
-        setStatus("Takip kapatılamadı. Sayfayı yenileyin.");
-      }
-      session.current = null;
-      setState("idle");
-      return;
-    }
-    setTracking(emptyTracking());
+    if (session.current) return finish();
+    const fromAyah = range?.fromAyah ?? a;
+    run.current = { surah: s, fromAyah, toAyah: range?.toAyah ?? verses.length,
+      hidden, verseLengths: lengths[s - 1] };
+    hints.current.clear();
+    latest.current = emptyTracking();
+    setTracking(latest.current);
+    setPlace([s, fromAyah]);
+    setHint(null);
     setFinished(false);
     setRevealed([]);
     setState("loading");
@@ -219,15 +447,23 @@ function App({ chapters }) {
       session.current = await start({
         signal: pending.current.signal,
         surah: s,
-        ayah: a,
+        ayah: fromAyah,
+        range,
+        saving,
+        onStream: stream => audio.onStream(stream, fromAyah),
+        onLevel: level => {
+          if (meter.current) meter.current.value = level;
+        },
+        onIdle: () => finish("Üç dakika sessizlikten sonra mikrofon kapatıldı."),
         pronunciation,
         onProgress: setStatus,
-        onError: setStatus,
+        onError: message => session.current ? finish(message) : setStatus(message),
         onTracking: (next, event) => {
+          latest.current = next;
           setTracking(next);
           const word = lockedWord(event);
           if (word) {
-            setPlace([word.surah, word.ayah]);
+            setPlace(prev => prev[0] === word.surah && prev[1] === word.ayah ? prev : [word.surah, word.ayah]);
           }
         },
       });
@@ -235,9 +471,13 @@ function App({ chapters }) {
     } catch (error) {
       setStatus(error.message);
       setState("idle");
+    } finally {
+      pending.current = null;
     }
   }
   function mode(value) {
+    if (!value && run.current) run.current.hidden = false;
+    setHint(null);
     setHidden(value);
     setRevealed([]);
   }
@@ -263,6 +503,9 @@ function App({ chapters }) {
             </button>
           </nav>
           <div className="actions">
+            <Icon label="Araçlar" onClick={() => setPanel("Araçlar")}>
+              <SlidersHorizontal />
+            </Icon>
             <Icon
               label="Yer imleri"
               disabled={busy}
@@ -375,6 +618,15 @@ function App({ chapters }) {
               <ChevronRight />
             </Icon>
           </div>
+          <div className="study-bar">
+            <button disabled={busy} onClick={() => setPanel("Ayet aralığı")}>
+              <ListChecks />{range
+                ? (range.fromAyah === range.toAyah ? range.fromAyah : range.fromAyah + "–" + range.toAyah) + ". ayet"
+                : "Ayet aralığı"}
+            </button>
+            <button disabled={busy} onClick={() => setPanel("Ezber planı")}><CalendarDays />Ezber planı</button>
+            <button disabled={busy} onClick={() => setPanel("Ses ve kayıt")}><Headphones />Ses{audio.armed && " •"}</button>
+          </div>
           {hidden && (
             <div className="memory-options">
               <label className="check-option">
@@ -390,12 +642,14 @@ function App({ chapters }) {
               </label>
               <p className="hint">
                 {autoReveal && "Takip ilerledikçe önceki kelime açılır. "}
-                Ayetin tamamını görmek için dokunun.
+                Tek kelime için ampule, tamamı için ayete dokunun.
               </p>
             </div>
           )}
-          {loadingText && <p className="hint" role="status">{textStyle.name} yükleniyor…</p>}
-          {scriptError && <p className="hint" role="alert">{scriptError}</p>}
+          {loadingText && !scriptError && <p className="hint" role="status">{textStyle.name} yükleniyor…</p>}
+          {scriptError && <p className="hint" role="alert">{scripts[scriptError].name} yüklenemedi. {loadingText
+            ? <button onClick={() => setScriptError("")}>Yeniden dene</button>
+            : "Osmanî metin gösteriliyor."}</p>}
           <div
             className="verses"
             data-script={script}
@@ -406,97 +660,21 @@ function App({ chapters }) {
           >
             {!loadingText && verses.map((words, i) => {
               const num = i + 1;
+              if (range && (num < range.fromAyah || num > range.toAyah)) return null;
               const verseKey = s + ":" + num;
-              const covered = hidden && !revealed.includes(verseKey);
-              const progressive = covered && autoReveal;
-              const visibleWords = [];
-              const descriptions = [];
-              const hasDetails = (!covered || progressive) && issueVerses.get(verseKey)?.notes.length > 0;
-              const content = words.map((word, j) => {
-                if (word === null) return null;
-                const key = verseKey + ":" + (j + 1);
-                const endKey = words[j + 1] === null ? verseKey + ":" + (j + 2) : key;
-                const current = key === currentKey || endKey === currentKey;
-                const read = tracking.read.has(key) && tracking.read.has(endKey);
-                const masked = covered && (!progressive || !read || concealed.has(key) || concealed.has(endKey));
-                const firstMark = marks.get(key);
-                const secondMark = marks.get(endKey);
-                const issue = firstMark === "pronunciation" ? secondMark ?? firstMark : firstMark ?? secondMark;
-                const note = issue === "pronunciation"
-                  ? pronunciationNotes.get(key) ?? pronunciationNotes.get(endKey)
-                  : undefined;
-                let mark = "";
-                if (!covered || progressive) {
-                  if (issue) {
-                    mark = issue;
-                    descriptions.push(wordNumber(words, j + 1) + ". kelime, " + (masked ? labels[issue] : note ?? labels[issue]));
-                  } else if (current) mark = "spoken";
-                  else if (read && !masked) mark = "tracked";
-                }
-                if (covered && !masked) visibleWords.push(word);
-                const interactive = mark === "pronunciation";
-                const Word = interactive ? "button" : "span";
-                const detailLabel = interactive ? wordNumber(words, j + 1) + ". kelime · Telaffuz ayrıntısı" : undefined;
-                return (
-                  <React.Fragment key={j}>
-                    <Word
-                      className={masked ? "masked " + mark : mark}
-                      aria-hidden={(masked && !interactive) || undefined}
-                      aria-label={detailLabel}
-                      aria-haspopup={interactive ? "dialog" : undefined}
-                      aria-current={current && !masked ? "true" : undefined}
-                      aria-description={masked ? undefined : note ?? labels[mark]}
-                      title={detailLabel ?? labels[mark]}
-                      onClick={interactive ? (event) => {
-                        event.stopPropagation();
-                        setSelection({ surah: s, ayah: num, index: j, masked });
-                        setPanel("Telaffuz ayrıntısı");
-                      } : undefined}
-                    >
-                      {masked ? <span>{word}</span> : word}
-                    </Word>{" "}
-                  </React.Fragment>
-                );
-              });
+              const impacted = warnings.has(verseKey);
               return (
-                <span
-                  key={num}
-                  id={"v" + num}
-                  role={hasDetails ? "group" : "button"}
-                  tabIndex={hasDetails ? -1 : 0}
-                  aria-label={covered ? ["Ayet", num, ...visibleWords].join(" ") : undefined}
-                  aria-description={descriptions.join(". ") || undefined}
-                  className={
-                    "verse " +
-                    (num === a ? "chosen " : "") +
-                    (covered ? "covered" : "")
-                  }
-                  onKeyDown={(e) => {
-                    if (e.target.tagName === "BUTTON") return;
-                    if (e.key === "Enter" || e.key === " ") {
-                      e.preventDefault();
-                      e.currentTarget.click();
-                    }
-                  }}
-                  onClick={() => {
-                    if (hidden)
-                      setRevealed(
-                        covered
-                          ? [...revealed, verseKey]
-                          : revealed.filter((v) => v !== verseKey),
-                      );
-                    if (!busy) {
-                      setPlace([s, num]);
-                    }
-                  }}
-                >
-                  {content}
-                  <b
-                    role={hasDetails ? "button" : undefined}
-                    tabIndex={hasDetails ? 0 : undefined}
-                    aria-label={hasDetails ? "Ayet " + num : undefined}
-                  >{digits.format(num)}</b>{" "}
-                </span>
+                <Verse key={verseKey} {...{ s, num, words, verseKey, busy, hidden, autoReveal,
+                  setPlace, setSelection, setPanel, setRevealed, hints }}
+                  chosen={num === a} covered={hidden && !revealed.includes(verseKey)}
+                  hint={hint?.startsWith(verseKey + ":") ? hint : null}
+                  currentKey={position?.ayah === num ? currentKey : null}
+                  read={readByVerse.get(verseKey) ?? noWords}
+                  marks={impacted ? marks : noMarks}
+                  concealed={impacted ? concealed : noMarks}
+                  pronunciationNotes={impacted ? pronunciationNotes : noMarks}
+                  hasNotes={issueVerses.get(verseKey)?.notes.length > 0}
+                />
               );
             })}
           </div>
@@ -524,11 +702,16 @@ function App({ chapters }) {
       </main>
       <div className="dock">
         <div className="summary">
-          <AudioLines />
+          {state === "active"
+            ? <meter ref={meter} aria-label="Mikrofon seviyesi" min="0" max="1" />
+            : <AudioLines />}
           <div>
             <strong>
               {names[s - 1]} · {a}. ayet
             </strong>
+            {audio.recording && <small className="recording">● Kaydediliyor</small>}
+            {saving && !busy && !finished && <small className="saving"><Leaf /> Tasarruf</small>}
+            {finished && status && <small role="status">{status}</small>}
             {finished ? (
               <button className="review" onClick={() => setPanel("Oturum özeti")}>
                 Oturum özeti · {mistakes} olası hata
@@ -541,6 +724,9 @@ function App({ chapters }) {
             )}
           </div>
         </div>
+        {hidden && <button className="hint-word icon" title="Kelime ipucu" aria-label="Kelime ipucu"
+          disabled={loadingText || state === "loading" || state === "closing"}
+          onClick={showHint}><Lightbulb /></button>}
         <label className="check-option">
           <input
             type="checkbox"
@@ -557,7 +743,7 @@ function App({ chapters }) {
           className={state === "loading" ? "listen loading" : "listen"}
           aria-label={state === "loading" ? "Yükleniyor… İptal" : undefined}
           title={state === "loading" ? "Yüklemeyi iptal et" : undefined}
-          disabled={state === "closing"}
+          disabled={state === "closing" || (loadingText && !busy)}
           onClick={listen}
         >
           {state === "loading" ? (
@@ -585,7 +771,29 @@ function App({ chapters }) {
               <X />
             </Icon>
           </div>
-          {panel === "Telaffuz ayrıntısı" && selection && (
+          {panel === "Araçlar" && <>
+            <button className="item" disabled={busy} onClick={() => setPanel("Ayet aralığı")}><ListChecks /> Ayet aralığı <ChevronRight /></button>
+            <button className="item" disabled={busy} onClick={() => setPanel("Ezber planı")}><CalendarDays /> Ezber planı ve geçmiş <ChevronRight /></button>
+            <button className="item" disabled={busy} onClick={() => setPanel("Ses ve kayıt")}><Headphones /> Örnek okuyuş ve ses kaydı <ChevronRight /></button>
+            <button className="item" onClick={() => setPanel("Çevrimdışı kullanım")}><Download /> Çevrimdışı kullanım ve kurulum <ChevronRight /></button>
+            <div className="saver">
+              <label className="check-option">
+                <input type="checkbox" checked={saving} disabled={busy}
+                  onChange={e => { setSaving(e.target.checked); remember("saving", e.target.checked); }} />
+                Kaynak tasarrufu
+              </label>
+              <small>Sessizlikte işlemeyi azaltır ve üç dakika sessizlikten sonra mikrofonu kapatır.
+                Çok kısık sesle okurken kapatabilirsiniz. Tecvid tercihiniz korunur.</small>
+            </div>
+          </>}
+          {panel === "Ayet aralığı" && (
+            <RangeForm surah={s} from={range?.fromAyah ?? a} to={range?.toAyah ?? verses.length}
+              onPractice={practice} clear={range && (() => go(s, a))} />
+          )}
+          {panel === "Ezber planı" && <PracticePanel onPractice={practice} />}
+          {panel === "Çevrimdışı kullanım" && <OfflinePanel />}
+          {panel === "Ses ve kayıt" && audio.panel}
+          {panel === "Telaffuz ayrıntısı" && selection && !loadingText && (
             <PronunciationDetail
               selection={selection}
               font={font}
@@ -606,7 +814,7 @@ function App({ chapters }) {
                 ))}
               </div>
               <p className="hint" role="status">
-                {scriptError || (loadingText ? textStyle.name + " yükleniyor…" : textStyle.description)}
+                {scriptError ? scripts[scriptError].name + " yüklenemedi." : loadingText ? textStyle.name + " yükleniyor…" : textStyle.description}
               </p>
               {fonts.map((name) => (
                 <button key={name} className="item font-option" aria-pressed={font === name}
@@ -638,11 +846,17 @@ function App({ chapters }) {
               {pronunciationNotes.size > 0 && (
                 <p>Olası telaffuz hatalarını aşağıda görebilir veya metindeki mor kelimeye dokunabilirsiniz.</p>
               )}
+              {audio.summaryPlayback}
+              {audio.error && <small role="alert">{audio.error}</small>}
+              {issueVerses.size > 0 && <button className="apply-range" onClick={() => {
+                const { surah, ayah } = issueVerses.values().next().value;
+                practice(surah, ayah, ayah);
+              }}><RotateCcw /> İlk uyarılı ayeti çalış</button>}
               {[...issueVerses.entries()].map(([key, { surah, ayah, notes }]) => (
                 <button className="item" key={key} onClick={() => go(surah, ayah)}>
                   <span className="review-verse">
                     {names[surah - 1]} · {ayah}. ayete dön
-                    {notes.map(({ word, note }, index) => (
+                    {!loadingText && notes.map(({ word, note }, index) => (
                       <small key={index}>{wordNumber(displayed[surah - 1][ayah - 1], word)}. kelime · {note}</small>
                     ))}
                   </span>
@@ -716,8 +930,10 @@ function App({ chapters }) {
               <p>
                 Ses tarayıcınızda işlenir. İlk kullanımda{" "}
                 <a href="https://tilawa.dev/">Tilawa</a> model dosyaları
-                internetten indirilir. Yer imleri ve son ayet bu tarayıcıda
-                saklanır.
+                internetten indirilir. Yer imleri, son ayet ve son 30 çalışma
+                bu tarayıcıda saklanır. Geçmişi Ezber planı’ndan silebilirsiniz.
+                İsteğe bağlı ses kaydı yalnızca bu sekmede tutulur.
+                Fâtiha dışındaki örnek okuyuşlar Wikimedia’dan açılır.
               </p>
               <p>
                 <a href="https://github.com/yazinsai/tilawa">Tilawa v6</a> ·
@@ -743,15 +959,4 @@ function App({ chapters }) {
     </div>
   );
 }
-const root = createRoot(document.getElementById("root"));
-fetch("./quran.json")
-  .then((r) => r.json())
-  .then((data) => root.render(<App chapters={data.chapters} />))
-  .catch(() =>
-    root.render(
-      <p>
-        Kur’an metni yüklenemedi.{" "}
-        <button onClick={() => location.reload()}>Yeniden dene</button>
-      </p>,
-    ),
-  );
+createRoot(document.getElementById("root")).render(<App />);
