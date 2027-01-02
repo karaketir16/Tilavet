@@ -28,6 +28,19 @@ try {
     await button("Takibi hazırla").click();
     await page.getByText(/mikrofonla takip çevrimdışı kullanıma hazır/).waitFor({ timeout: 180000 });
   }
+  // Intercept the worker's network request, not the response it returns to the page.
+  let failures = 0;
+  const unavailable = route => {
+    if (!route.request().serviceWorker()) return route.fallback();
+    failures++;
+    return route.fulfill({ status: 503, contentType: "text/plain", body: "Maintenance" });
+  };
+  await page.context().route(url, unavailable);
+  const recovered = await page.reload();
+  assert.equal(failures, 1);
+  assert.equal(recovered.status(), 200);
+  await page.waitForSelector("#v7");
+  await page.context().unroute(url, unavailable);
   await page.context().setOffline(true);
   await page.reload();
   await page.waitForSelector("#v7");
@@ -53,6 +66,20 @@ try {
     await page.getByText(/Üç dakika sessizlikten sonra/).waitFor();
     await button("Takibi başlat").waitFor();
   }
+  // With no current shell, keep the original error even when an older shell exists.
+  await page.context().setOffline(false);
+  await page.evaluate(async () => {
+    const { scope } = await navigator.serviceWorker.ready;
+    const home = new URL("index.html", scope).href;
+    const key = (await caches.keys()).find(name => name.startsWith("tilavet:" + scope + ":"));
+    if (!await (await caches.open(key)).delete(home, { ignoreVary: true })) throw new Error("Missing test shell");
+    await (await caches.open(key + ":old")).put(home, new Response("Old release"));
+  });
+  await page.context().route(url, unavailable);
+  const failed = await page.reload();
+  assert.equal(failures, 2);
+  assert.equal(failed.status(), 503);
+  assert.equal(await failed.text(), "Maintenance");
   assert.deepEqual(errors, []);
   console.log("Çevrimdışı yenileme ve üç yazım geçti." + (models ? " Mikrofonla takip çevrimdışı başlatıldı." : ""));
 } finally {
