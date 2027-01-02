@@ -39,12 +39,28 @@ self.addEventListener("activate", event => {
   })());
 });
 
+// Never mix a previous release's HTML with the active worker's scripts and styles.
+async function navigate(request) {
+  const shell = () => caches.match(home, { cacheName: current, ignoreVary: true }).catch(() => undefined);
+  let response;
+  try {
+    response = await fetch(request);
+  } catch (error) {
+    const hit = await shell();
+    if (hit?.ok) return hit;
+    throw error;
+  }
+  if (response.status < 500 || response.status >= 600) return response;
+  const hit = await shell();
+  return hit?.ok ? hit : response;
+}
+
 self.addEventListener("fetch", event => {
   const { request } = event;
   if (request.method !== "GET" || request.headers.has("range")) return;
   const path = request.url.split("?")[0];
   if (request.mode === "navigate" && (path === url("./") || path === home)) {
-    event.respondWith(fetch(request).catch(async () => (await caches.open(current)).match(home)));
+    event.respondWith(navigate(request));
   } else if (files.has(request.url)) {
     event.respondWith((async () => {
       const cache = await caches.open(current);
