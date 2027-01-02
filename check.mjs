@@ -2,6 +2,8 @@ import { chromium } from "playwright-core";
 import assert from "node:assert/strict";
 import { resolve } from "node:path";
 const wav = process.env.TILAVET_MIC_WAV;
+const fromRahman = process.argv.includes("--from-rahman");
+if (fromRahman) assert.ok(wav, "TILAVET_MIC_WAV ile Fâtiha kaydını seçin.");
 const browser = await chromium.launch({
   channel: "chrome",
   args: [
@@ -181,6 +183,12 @@ try {
   console.log("Arayüz geçti");
   if (process.argv.includes("--mic")) {
     await page.locator("select").selectOption("1");
+    if (fromRahman) {
+      await page.locator("button.picker").click();
+      await page.getByPlaceholder("Sure adı veya numarası").fill("55");
+      await page.locator(".item").first().click();
+      assert.match(await page.locator("h1").innerText(), /Rahmân/);
+    }
     await page.getByText("Ezber", { exact: true }).click();
     await page.locator(".listen").click();
     await page.locator(".listen.loading .spinner").waitFor();
@@ -202,6 +210,10 @@ try {
     await page.locator("meter").waitFor();
     await page.locator(".recording").waitFor();
     if (wav) {
+      if (fromRahman) {
+        await page.locator("h1").filter({ hasText: "Fâtiha" }).waitFor({ timeout: 65000 });
+        assert.match(await page.locator(".summary strong").innerText(), /Fâtiha/);
+      }
       await page.waitForSelector(".verse .masked.spoken", { timeout: 40000 });
       await page.waitForSelector(".verse .tracked", { timeout: 15000 });
       assert.equal(await page.locator(".tracked.masked").count(), 0);
@@ -238,6 +250,11 @@ try {
     await page.locator(".review").click();
     await page.getByRole("heading", { name: "Oturum özeti" }).waitFor();
     await page.getByLabel("Son kaydım", { exact: true }).waitFor();
+    if (fromRahman) {
+      assert.match(await page.locator(".voice-box").innerText(), /İlk eşleşme · Fâtiha/);
+      const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("tilavet.practice.v1")));
+      assert.equal(saved.history[0].surah, 1);
+    }
     await button("Kaydı sil").click();
     assert.equal(await page.locator("dialog audio").count(), 0);
     assert.ok(await pronunciation.isEnabled());

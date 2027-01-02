@@ -450,7 +450,7 @@ function App() {
         ayah: fromAyah,
         range,
         saving,
-        onStream: stream => audio.onStream(stream, fromAyah),
+        onStream: stream => audio.onStream(stream, run.current),
         onLevel: level => {
           if (meter.current) meter.current.value = level;
         },
@@ -463,6 +463,15 @@ function App() {
           setTracking(next);
           const word = lockedWord(event);
           if (word) {
+            if (!run.current.detected) {
+              run.current.detected = word;
+              if (!range) {
+                run.current.surah = word.surah;
+                run.current.fromAyah = 1;
+                run.current.toAyah = lengths[word.surah - 1].length;
+                run.current.verseLengths = lengths[word.surah - 1];
+              }
+            }
             setPlace(prev => prev[0] === word.surah && prev[1] === word.ayah ? prev : [word.surah, word.ayah]);
           }
         },
@@ -719,6 +728,9 @@ function App() {
             ) : (
               <small role="status">
                 {status || "Sesiniz cihazınızda işlenir."}
+                {state === "active" && !tracking.read.size && (range
+                  ? " Seçili ayetler bekleniyor."
+                  : " Sure aranıyor, okumaya devam edin.")}
                 {state === "active" && mistakes > 0 && " · " + mistakes + " olası hata"}
               </small>
             )}
@@ -912,8 +924,9 @@ function App() {
                 ezber uygulamasıdır.
               </p>
               <p>
-                Bir başlangıç ayeti seçin ve “Takibi başlat”a dokunun. Mikrofon
-                izniyle okuduğunuz kelime takip edilir. Olası hatalar tahmindir.
+                “Takibi başlat”a dokunun. Başka bir sure okursanız konum
+                belirlenince o sure açılır. Ortak ifadelerde birkaç kelime daha okuyun.
+                “Ayet aralığı” seçtiğinizde takip o aralıkta kalır. Olası hatalar tahmindir.
                 Sonucu bir hocayla doğrulayın.
               </p>
               <p>

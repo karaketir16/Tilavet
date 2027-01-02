@@ -1,6 +1,6 @@
 import runtimeModule from "onnxruntime-web/ort-wasm-simd-threaded.mjs?url";
 import runtimeBinary from "onnxruntime-web/ort-wasm-simd-threaded.wasm?url";
-import { followRecitation, passage, summarize } from "./tracking";
+import { followRecitation, startRecitation, summarize } from "./tracking";
 
 // Adapted from Tilawa's prepareMicrophone (MIT). Keep both requests inside the
 // user gesture on Safari while loading the much larger SDK only after consent.
@@ -109,9 +109,7 @@ export async function start({
 
     signal.throwIfAborted();
     stage = "passage";
-    const session = tilawa.startMemorization(passage(reference, surah, ayah, range?.toAyah), {
-      pronunciation,
-    });
+    const session = startRecitation(tilawa, reference, { surah, ayah, range, pronunciation });
     unsubscribe = session.subscribe(followRecitation(reference, surah, (tracking, event) => {
       onEvent?.(event);
       onTracking?.(tracking, event);

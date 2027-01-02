@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { emptyTracking, followRecitation, indexOmissions, passage as makePassage, pronunciationLabel, summarize, trackEvent } from "./tracking.js";
+import { emptyTracking, followRecitation, indexOmissions, passage as makePassage, pronunciationLabel, startRecitation, summarize, trackEvent } from "./tracking.js";
 
 const [a, b, c, d, e] = [[1, 1, 1], [1, 1, 2], [1, 1, 3], [1, 2, 1], [2, 1, 1]]
   .map(([surah, ayah, word]) => ({ surah, ayah, word }));
@@ -66,8 +66,12 @@ assert.equal(emptyTracking().issues.size, 0);
 const follow = followRecitation({ packedAyahs: [], dict: [] }, 1, next => { state = next; });
 const at = word => follow({ type: "position", state: "locked", observed: [{ word }] });
 const note = { type: "checker", id: "v6-pron-1", state: "confirmed", location: a, errorClass: "madd_natural" };
-at(e);
+const invocation = { surah: 16, ayah: 98, word: 4 };
+for (const word of [{...invocation, word: 8}, {...invocation, ayah: 99, word: 1}]) {
+  follow({ type: "position", state: "locked", observed: [{ word, span: { start: invocation, end: word } }] });
+}
 at(a);
+assert.deepEqual([...state.read], ["1:1:1"]);
 follow({ ...note, id: "outside", location: e });
 follow({ ...note, state: "suspected" });
 assert.equal(summarize(state, true).mistakes, 0);
@@ -107,8 +111,27 @@ const detail = summarize(trackEvent(warned, {
 assert.equal(detail.pronunciationNotes.get("1:1:2"), pronunciationLabel(vowel));
 assert.equal(detail.verses.get("1:1").notes[0].note, pronunciationLabel(vowel));
 const range = { fromAyah: 2, toAyah: 2 };
+let auto = emptyTracking();
+const detect = followRecitation({ packedAyahs: [], dict: [] }, 55, next => { auto = next; });
+for (const extra of [{ state: "ambiguous" }, { hold: "start" }, { spanHold: true }]) {
+  detect({ type: "position", state: "locked", observed: [{ word: d }], ...extra });
+}
+assert.equal(auto.read.size, 0);
+detect({ type: "position", state: "locked", observed: [{ word: d }] });
+assert.deepEqual(auto.current, d);
+detect({ ...note, location: d });
+assert.equal(summarize(auto, false).mistakes, 1);
 const reference = { packedAyahs: [[1, 1, [0, 1, 2]], [1, 2, [3]], [1, 3, [4]]],
   dict: ["a", "b", "c", "d", "e"].map(p => ["", p]) };
+const sdk = {
+  startFreeRecitation: policy => ({ mode: "free", ...policy }),
+  startMemorization: (target, policy) => ({ mode: "declared", ...target, ...policy }),
+};
+assert.deepEqual(startRecitation(sdk, reference, { surah: 55, ayah: 2, pronunciation: true }),
+  { mode: "free", pronunciation: true });
+assert.deepEqual(startRecitation(sdk, reference, { surah: 1, ayah: 2, range, pronunciation: false }),
+  { mode: "declared", surah: 1, fromAyah: 2, toAyah: 2, pronunciation: false });
+assert.equal(startRecitation(sdk, reference, { surah: 1, ayah: 1 }).mode, "declared");
 assert.equal(makePassage(reference, 1, 2).toAyah, 3);
 assert.equal(makePassage(reference, 1, 2, 2).toAyah, 2);
 let limited = emptyTracking();

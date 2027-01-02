@@ -116,7 +116,7 @@ export function useRecitationAudio({ busy, surah, ayah }) {
     session?.stop();
   }, []);
 
-  function onStream(stream, fromAyah = ayah) {
+  function onStream(stream, run) {
     setCurrent(false);
     if (!armed || active.current) return;
     setArmed(false);
@@ -130,7 +130,7 @@ export function useRecitationAudio({ busy, surah, ayah }) {
         active.current = null;
         setRecording(false);
         if (blob) {
-          setClip({ blob, surah, ayah: fromAyah });
+          setClip({ blob, location: run?.detected });
           setCurrent(true);
         }
         else setError("Ses kaydı alınamadı.");
@@ -146,7 +146,7 @@ export function useRecitationAudio({ busy, surah, ayah }) {
   const playback = !busy && url && (
     <div className="voice-box">
       <strong>Son kaydım</strong>
-      <small>Başlangıç · {names[clip.surah - 1]} {clip.ayah}. ayet</small>
+      {clip.location && <small>İlk eşleşme · {names[clip.location.surah - 1]} {clip.location.ayah}. ayet</small>}
       <Player label="Son kaydım" source={url} playing={playing}
         onError={() => setError("Bu tarayıcı kaydı oynatamadı.")} />
       <button className="voice-action" onClick={() => { setClip(null); setError(""); }}>

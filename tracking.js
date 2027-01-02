@@ -100,6 +100,16 @@ export function passage(reference, surah, ayah, end) {
   return { surah, fromAyah: ayah, toAyah };
 }
 
+export function startRecitation(tilawa, reference, { surah, ayah, range, pronunciation }) {
+  // A declared passage sets the verifier's lower bound. Only pin it for an
+  // explicit exercise or at the very beginning of the Quran, where declaring
+  // 1:1 also lets Tilawa track the opening basmala as four words.
+  if (range || (surah === 1 && ayah === 1)) {
+    return tilawa.startMemorization(passage(reference, surah, ayah, range?.toAyah), { pronunciation });
+  }
+  return tilawa.startFreeRecitation({ pronunciation });
+}
+
 export function lockedWord(event) {
   if (event.type !== "position" || event.state !== "locked" || event.hold || event.spanHold) {
     return null;
@@ -138,20 +148,40 @@ export function emptyTracking() {
   return { current: null, pendingKey: null, read: new Set(), issues: new Map() };
 }
 
+// The invocation before a recitation overlaps the tail of Nahl 98. In v6 it
+// can even lock onto the first word of 99 without hearing that word.
+function invocation(event) {
+  const { word, span, support } = event.observed[0];
+  const start = span?.start;
+  if (start?.surah !== 16 || start.ayah !== 98 || start.word < 4 || word.surah !== 16) return false;
+  return word.ayah === 98 || (word.ayah === 99 && word.word === 1 && !support?.matched);
+}
+
 export function followRecitation(reference, surah, update, range) {
   const locations = indexOmissions(reference);
   const inside = word => !range || (word.surah === surah &&
     word.ayah >= range.fromAyah && word.ayah <= range.toAyah);
   let tracking = emptyTracking();
   let started = false;
+  const seenSurahs = new Set();
   return (event) => {
     if (event.type === "position") {
       const word = lockedWord(event);
       if (word && !inside(word)) event = { ...event, observed: [] };
-      else if (word?.surah === surah) started = true;
+      else if (word) {
+        if (!started && word.surah !== surah) {
+          if (invocation(event)) return;
+          // Discard provisional warnings for the original selection.
+          tracking = emptyTracking();
+        }
+        seenSurahs.add(word.surah);
+        started = true;
+      }
       if (!started) return;
     } else if (event.type === "checker") {
-      if (!started && event.location.surah !== surah) return;
+      if (!tracking.issues.has(event.id) && (started
+        ? !seenSurahs.has(event.location.surah)
+        : event.location.surah !== surah)) return;
       const affected = locations(event).filter(inside);
       if (!affected.length && !tracking.issues.has(event.id)) return;
       event = { ...event, locations: affected };

@@ -6,19 +6,23 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createTilawa, readWav } from "@tilawa/core/node";
 import reference from "@tilawa/core/assets/ref-v6-45.json" with { type: "json" };
-import { emptyTracking, followRecitation, indexOmissions, isSkip, lockedWord, passage, summarize, wordKey } from "./tracking.js";
+import { emptyTracking, followRecitation, indexOmissions, isSkip, lockedWord, startRecitation, summarize, wordKey } from "./tracking.js";
 
 const locations = indexOmissions(reference);
 const pronunciation = process.argv.includes("--pronunciation");
 
 async function measure(tilawa, name, path, surah, ayah) {
   const { samples, sampleRate } = await readWav(path);
-  const session = tilawa.startMemorization(passage(reference, surah, ayah), { pronunciation });
+  const session = startRecitation(tilawa, reference, { surah, ayah, pronunciation });
   const locked = new Map();
   const confirmed = new Map();
   let consumed = 0;
   let tracking = emptyTracking();
-  session.subscribe(followRecitation(reference, surah, next => { tracking = next; }));
+  let firstDisplayedMs;
+  session.subscribe(followRecitation(reference, surah, next => {
+    tracking = next;
+    if (next.current) firstDisplayedMs ??= Math.round(consumed / sampleRate * 1000);
+  }));
   session.subscribe((event) => {
     const word = lockedWord(event);
     const receivedMs = Math.round(consumed / sampleRate * 1000);
@@ -46,6 +50,7 @@ async function measure(tilawa, name, path, surah, ayah) {
     firstLockMs: locked.values().next().value ?? null,
     firstTargetMs: [...locked].find(([key]) => key.startsWith(surah + ":"))?.[1] ?? null,
     lockedWords: [...locked.keys()],
+    firstDisplayedMs, displayedWords: [...tracking.read],
     confirmed: [...confirmed.values()],
     pronunciationNotes: Object.fromEntries(summarize(tracking, false, true).pronunciationNotes),
   };
@@ -99,6 +104,14 @@ async function suite(tilawa, first, second) {
     assert.equal(results[0].coverage, "29/29");
     assert.deepEqual(results.at(-2).detected, ["1:5:2"]);
     assert.deepEqual(results.at(-1).detected, ["1:4:1", "1:4:2", "1:4:3"]);
+    for (const name of ["Azeez", "Ibrahimmusa4", "ayet"]) {
+      const cross = await measure(tilawa, name, join(dir, name + ".wav"), 55, 1);
+      console.log(JSON.stringify({ ...cross, startSurah: 55 }));
+      assert.ok(cross.displayedWords.length > 0);
+      assert.ok(cross.displayedWords.every(key => key.startsWith("1:")), name + " Fâtiha dışında konum gösterildi.");
+      if (name === "ayet") assert.ok(cross.confirmed.some(issue =>
+        isSkip(issue) && issue.words.includes("1:4:1")));
+    }
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

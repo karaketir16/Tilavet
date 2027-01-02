@@ -28,7 +28,11 @@ Tek bir yerel WAV dosyası için aşağıdaki komuttaki son iki sayı başlangı
 npm run test:audio -- kayit.wav 1 1
 ```
 
-Betik ses verisini 100 ms parçalarla doğrudan `session.pushAudio` üzerinden iletir ve her oturumu `session.end()` ile tamamlar. Uygulama ve test aynı başlangıç ayetini ve ilgili surenin sonunu kullanır. Motor okumayı sure sınırından sonra da izleyebilir. Tarayıcı ilk konum için seçilen sureyi bekler.
+Betik ses verisini 100 ms parçalarla doğrudan `session.pushAudio` üzerinden iletir ve her oturumu `session.end()` ile tamamlar. Uygulama ve test aynı oturum seçimini ve konum filtresini kullanır. Seçili ayet aralığında hedefli takip yapılır. Aralık yoksa serbest arama yapılır. Fâtiha 1 açıkken besmelenin kelimelerini de takip edebilmek için motor Kur’an’ın başından başlatılır ve başka surelerdeki eşleşmeler de gösterilir.
+
+**Farklı sureden başlama.** `--suite` ayrıca Rahmân 1 açıkken iki özgün Fâtiha kaydını ve 4. ayeti çıkarılmış kaydı dener. `lockedWords` motorun ham konumlarını, `displayedWords` uygulamanın takip ettiği konumları, `firstDisplayedMs` uygulamanın ilk eşleşmesini verir. İstiâze sırasında Nahl 98’in sonu ve 99’un başıyla karışan açılışlar için ayrı kontrol vardır. Aynı senaryoyu Chrome’un sanal mikrofonuyla çalıştırmak için aşağıdaki `--mic --skip --pronunciation` komutuna `--from-rahman` ekleyin.
+
+2 Ocak 2027’de Rahmân 1 açıkken Tilawa 3.1.0 ile tecvid açık olarak denendi. Azeez kaydında 22,0 saniyede Fâtiha 3’ün ilk kelimesi, Ibrahimmusa4 kaydında 25,5 saniyede aynı ayetin ikinci kelimesi ilk kez gösterildi. İkisinde de uygulamanın takip ettiği 21 farklı konumun tamamı Fâtiha’daydı. Süreler kayıt başından hesaplandığı için istiâze ve duraklamaları içerir. Bilerek çıkarılan 4. ayeti hem doğrudan ses testi hem Chrome sanal mikrofon testi atlama olarak yakaladı.
 
 ## Gerçek ses ölçümleri
 
